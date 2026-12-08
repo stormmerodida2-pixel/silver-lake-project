@@ -4,14 +4,11 @@ import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
 import PhoneInput from '../components/PhoneInput.vue'
+import { MPESA_ENABLED, PAYBILL, PAYBILL_FALLBACK_TEXT, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 
 const route = useRoute()
 
-// Temporary, easily-reversible: flip back to true once real M-Pesa production credentials are
-// in place. Nothing about the M-Pesa flow itself (STK push, callback, polling) is removed -
-// it's just not offered as a customer-facing option while this is false, in favor of Bank
-// Transfer.
-const MPESA_ENABLED = false
+// MPESA_ENABLED lives in utils/paymentDetails.js, shared with BookingView.
 const primaryMethod = computed(() => (MPESA_ENABLED ? 'mpesa' : 'bank_transfer'))
 
 const booking = ref(null)
@@ -126,7 +123,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      'Could not start M-Pesa payment. You can also pay via Paybill 400400 (Acc: SILVERLAKE).'
+      `Could not start M-Pesa payment. You can also pay via ${PAYBILL_FALLBACK_TEXT}.`
   } finally {
     submitting.value = false
   }
@@ -376,7 +373,7 @@ onMounted(loadBooking)
                 "
                 @click="paymentMethod = primaryMethod"
               >
-                {{ MPESA_ENABLED ? 'M-Pesa' : 'Bank Transfer' }}
+                {{ MPESA_ENABLED ? 'M-Pesa' : PAYBILL_METHOD_LABEL }}
               </button>
               <button
                 v-if="booking.driver_cash_enabled"
@@ -418,10 +415,12 @@ onMounted(loadBooking)
 
           <template v-else-if="paymentMethod === 'bank_transfer'">
             <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
-              <p class="font-semibold text-foreground">Pay via Bank Transfer</p>
-              <p class="mt-2">Co-operative Bank of Kenya</p>
-              <p>Paybill <span class="font-semibold text-foreground">400200</span></p>
-              <p>Account No: <span class="font-semibold text-foreground">01101465587001</span></p>
+              <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
+              <p class="mt-2">
+                On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ PAYBILL.bank }}:
+              </p>
+              <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ PAYBILL.number }}</span></p>
+              <p>Account No: <span class="font-semibold text-foreground">{{ PAYBILL.account }}</span></p>
               <p class="mt-2 text-xs text-foreground-subtle">
                 Use your name and booking #{{ booking.id }} as the transfer reference, so we can match your payment.
               </p>
@@ -444,7 +443,8 @@ onMounted(loadBooking)
               <label class="flex items-start gap-2">
                 <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                 <span>
-                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} via bank transfer to the account above.
+                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ PAYBILL.number }}, account
+                  {{ PAYBILL.account }}.
                 </span>
               </label>
             </div>
@@ -459,7 +459,7 @@ onMounted(loadBooking)
               {{
                 declaringBankTransfer
                   ? 'Recording...'
-                  : `I've Sent KES ${amountToPay.toLocaleString()} via Bank Transfer`
+                  : `I've Sent KES ${amountToPay.toLocaleString()}`
               }}
             </button>
           </template>

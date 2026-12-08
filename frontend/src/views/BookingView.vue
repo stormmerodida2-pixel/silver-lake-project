@@ -10,6 +10,7 @@ import VehiclePhotoPlaceholder from '../components/VehiclePhotoPlaceholder.vue'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogStore } from '../stores/catalog'
 import { trackEvent } from '../utils/analytics'
+import { CARD_ENABLED, MPESA_ENABLED, PAYBILL, PAYBILL_FALLBACK_TEXT, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 import { showToast } from '../utils/dialogs'
 import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
 
@@ -68,11 +69,7 @@ const paymentPhone = ref(ownPhone)
 const licenseDocument = ref(null)
 const idDocument = ref(null)
 
-// Temporary, easily-reversible: flip back to true once real M-Pesa production credentials are
-// in place. Nothing about the M-Pesa flow itself (STK push, callback, polling) is removed -
-// it's just not offered as a customer-facing option while this is false, in favor of Bank
-// Transfer. Card was already a UI-only stub (see submitCardPayment) regardless of this flag.
-const MPESA_ENABLED = false
+// MPESA_ENABLED/CARD_ENABLED live in utils/paymentDetails.js, shared with PayBookingView.
 const primaryMethod = computed(() => (MPESA_ENABLED ? 'mpesa' : 'bank_transfer'))
 
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'bank_transfer' | 'card'
@@ -168,7 +165,7 @@ function submitCardPayment() {
   // Raw card numbers should only ever go straight to a PCI-compliant processor, never our own
   // server, so this stays a UI-only stub until a real gateway (e.g. Flutterwave/Paystack) is
   // integrated.
-  cardNotice.value = "Card payments aren't live yet - please use M-Pesa, or reach us on WhatsApp to arrange payment."
+  cardNotice.value = `Card payments aren't live yet - please pay via ${PAYBILL_METHOD_LABEL}, or reach us on WhatsApp to arrange payment.`
 }
 
 onMounted(() => {
@@ -505,7 +502,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      'Could not start M-Pesa payment. You can also pay via Paybill 400400 (Acc: SILVERLAKE).'
+      `Could not start M-Pesa payment. You can also pay via ${PAYBILL_FALLBACK_TEXT}.`
   } finally {
     submitting.value = false
   }
@@ -1040,8 +1037,9 @@ async function declareBankTransfer() {
               </div>
               <p v-if="creditError" class="mt-2 text-sm text-danger">{{ creditError }}</p>
 
-              <label class="mb-2 mt-5 block text-sm font-semibold text-foreground">Payment method</label>
-              <div class="inline-flex rounded-lg border border-border bg-surface-2 p-1">
+              <!-- Only one live method while card is off - no point offering a switcher with one option. -->
+              <label v-if="CARD_ENABLED" class="mb-2 mt-5 block text-sm font-semibold text-foreground">Payment method</label>
+              <div v-if="CARD_ENABLED" class="inline-flex rounded-lg border border-border bg-surface-2 p-1">
                 <button
                   class="rounded-md px-4 py-1.5 text-sm font-semibold transition"
                   :class="
@@ -1051,7 +1049,7 @@ async function declareBankTransfer() {
                   "
                   @click="paymentMethod = primaryMethod"
                 >
-                  {{ MPESA_ENABLED ? 'M-Pesa' : 'Bank Transfer' }}
+                  {{ MPESA_ENABLED ? 'M-Pesa' : PAYBILL_METHOD_LABEL }}
                 </button>
                 <button
                   class="rounded-md px-4 py-1.5 text-sm font-semibold transition"
@@ -1101,10 +1099,12 @@ async function declareBankTransfer() {
 
               <div v-else-if="paymentMethod === 'bank_transfer'" class="mt-5 space-y-3">
                 <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
-                  <p class="font-semibold text-foreground">Pay via Bank Transfer</p>
-                  <p class="mt-2">Co-operative Bank of Kenya</p>
-                  <p>Paybill <span class="font-semibold text-foreground">400200</span></p>
-                  <p>Account No: <span class="font-semibold text-foreground">01101465587001</span></p>
+                  <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
+                  <p class="mt-2">
+                    On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ PAYBILL.bank }}:
+                  </p>
+                  <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ PAYBILL.number }}</span></p>
+                  <p>Account No: <span class="font-semibold text-foreground">{{ PAYBILL.account }}</span></p>
                   <p class="mt-2 text-xs text-foreground-subtle">
                     Use your name and booking #{{ booking?.id }} as the transfer reference, so we can match your
                     payment.
@@ -1128,8 +1128,8 @@ async function declareBankTransfer() {
                   <label class="flex items-start gap-2">
                     <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                     <span
-                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} via bank transfer to the account
-                      above.</span
+                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ PAYBILL.number }},
+                      account {{ PAYBILL.account }}.</span
                     >
                   </label>
                 </div>
@@ -1146,7 +1146,7 @@ async function declareBankTransfer() {
                   {{
                     declaringBankTransfer
                       ? 'Recording...'
-                      : `I've Sent KES ${amountToPay.toLocaleString()} via Bank Transfer`
+                      : `I've Sent KES ${amountToPay.toLocaleString()}`
                   }}
                 </button>
               </div>

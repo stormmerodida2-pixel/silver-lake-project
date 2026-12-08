@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from decouple import UndefinedValueError
+from django.conf import settings
 from django.db import OperationalError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -394,7 +395,7 @@ def initiate_stk_push_payment(booking, phone_number, amount):
         logger.exception('M-Pesa STK push failed for booking %s', booking.pk)
         raise PaymentValidationError(
             'Could not reach M-Pesa right now. Please try again shortly, or pay directly via '
-            'Paybill 400400 (Account: SILVERLAKE).'
+            f'Paybill {settings.COMPANY_PAYBILL_NUMBER} (Account No. {settings.COMPANY_PAYBILL_ACCOUNT}).'
         ) from exc
 
     payment.mpesa_checkout_request_id = result.get('CheckoutRequestID', '')

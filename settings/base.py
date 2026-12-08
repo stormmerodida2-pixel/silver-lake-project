@@ -141,6 +141,11 @@ else:
 # Where the SPA lives, so emails can link back to activation/reset pages.
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 
+# The company Paybill customers pay into and drivers deposit collected cash into. Quoted in
+# backend error messages and emails - keep in step with frontend/src/utils/paymentDetails.js.
+COMPANY_PAYBILL_NUMBER = '400200'
+COMPANY_PAYBILL_ACCOUNT = '01101465587001'
+
 # Web Push (browser notifications) - reaches someone who isn't actively looking at the app or
 # its email/SMS. Unlike the other optional integrations in this file, this needs no third-party
 # account: a VAPID keypair is just a self-generated ECDSA key, safe to leave unset (push is
