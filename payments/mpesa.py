@@ -22,7 +22,6 @@ from datetime import datetime
 
 import requests
 from decouple import config
-from django.conf import settings
 
 SANDBOX_URL = 'https://sandbox.safaricom.co.ke'
 PRODUCTION_URL = 'https://api.safaricom.co.ke'
@@ -71,9 +70,18 @@ def env_config():
         callback_url=config('MPESA_CALLBACK_URL', default=''),
         callback_secret=config('MPESA_CALLBACK_SECRET', default=''),
         pay_to_bank=config('MPESA_PAY_TO_BANK', default=False, cast=bool),
-        paybill_number=settings.COMPANY_PAYBILL_NUMBER,
-        account_number=settings.COMPANY_PAYBILL_ACCOUNT,
+        # Where the money goes is only ever set in Admin > M-Pesa (Daraja), even when the keys
+        # themselves still come from env vars.
+        paybill_number=_saved('paybill_number'),
+        account_number=_saved('account_number'),
     )
+
+
+def _saved(field):
+    from .models import MpesaSettings
+
+    row = MpesaSettings.current()
+    return getattr(row, field, '') if row is not None else ''
 
 
 def admin_config(row):
@@ -134,11 +142,22 @@ def pays_to_bank():
 
 
 def payment_destination():
-    """(paybill, account) customers are told to pay manually, matching where prompts pay."""
-    cfg = active_config()
-    if cfg.pay_to_bank and cfg.paybill_number and cfg.account_number:
-        return cfg.paybill_number, cfg.account_number
-    return settings.COMPANY_PAYBILL_NUMBER, settings.COMPANY_PAYBILL_ACCOUNT
+    """(paybill, account) customers are told to pay SilverLake manually - exactly what an admin
+    entered under Admin > M-Pesa (Daraja) > Where payments go (or, with pay-to-bank off, the short
+    code with no account). ('', '') until it's set - nothing is hardcoded."""
+    from .models import MpesaSettings
+
+    row = MpesaSettings.current()
+    if row is None:
+        return '', ''
+    if row.pay_to_bank and row.paybill_number:
+        return row.paybill_number, row.account_number
+    return row.shortcode, ''
+
+
+def payment_bank_name():
+    """The bank name an admin entered for SilverLake's own account ('' if none)."""
+    return _saved('bank_name') if _saved('pay_to_bank') else ''
 
 
 def _transaction_desc(text):

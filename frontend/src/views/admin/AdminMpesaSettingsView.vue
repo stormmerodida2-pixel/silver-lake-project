@@ -24,6 +24,7 @@ const form = reactive({
   pay_to_bank: true,
   paybill_number: '',
   account_number: '',
+  bank_name: '',
 })
 
 const testing = ref(false)
@@ -44,6 +45,7 @@ function apply(data) {
     pay_to_bank: data.pay_to_bank,
     paybill_number: data.paybill_number,
     account_number: data.account_number,
+    bank_name: data.bank_name,
   })
 }
 
@@ -246,14 +248,21 @@ onMounted(load)
             </span>
           </label>
           <div v-if="form.pay_to_bank" class="mt-4 grid gap-4 sm:grid-cols-2">
+            <label class="block text-sm text-foreground-secondary sm:col-span-2">
+              Bank name
+              <input v-model="form.bank_name" placeholder="e.g. Co-operative Bank of Kenya" :class="inputClass" />
+              <span class="text-xs text-foreground-subtle"
+                >Shown to customers on the payment pages, footer and FAQ.</span
+              >
+            </label>
             <label class="block text-sm text-foreground-secondary">
               Bank Paybill number
-              <input v-model="form.paybill_number" inputmode="numeric" placeholder="400200" :class="inputClass" />
+              <input v-model="form.paybill_number" inputmode="numeric" placeholder="e.g. 400200" :class="inputClass" />
               <span v-if="errors.paybill_number" class="text-xs text-danger">{{ errors.paybill_number }}</span>
             </label>
             <label class="block text-sm text-foreground-secondary">
               Account number
-              <input v-model="form.account_number" placeholder="01101465587001" :class="inputClass" />
+              <input v-model="form.account_number" placeholder="Your account number at the bank" :class="inputClass" />
               <span v-if="errors.account_number" class="text-xs text-danger">{{ errors.account_number }}</span>
             </label>
           </div>

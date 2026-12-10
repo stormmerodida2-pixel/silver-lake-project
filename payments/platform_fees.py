@@ -214,9 +214,10 @@ def prompt_payment(invoice, phone_number, amount=None):
     if balance <= 0:
         raise FeeError('This invoice is already paid. Thank you!')
     if not mpesa.prompts_configured():
-        paybill, account = mpesa.payment_destination()
-        raise FeeError(f"M-Pesa prompts aren't available yet. Pay from the M-Pesa menu: Paybill {paybill}, "
-                       f'Account No. {account}, reference {invoice.number}.')
+        from .pay_accounts import manual_instructions, platform_destination
+
+        raise FeeError(f"M-Pesa prompts aren't available yet. {manual_instructions(platform_destination())} "
+                       f'Use reference {invoice.number}.')
     try:
         phone = normalize_phone(phone_number)
     except Exception as exc:

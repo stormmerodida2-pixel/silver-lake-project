@@ -623,4 +623,5 @@ def payment_config(request):
         'mpesa_prompts': mpesa.prompts_configured(),
         'paybill_number': paybill,
         'paybill_account': account,
+        'bank_name': mpesa.payment_bank_name(),
     })

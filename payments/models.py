@@ -209,6 +209,7 @@ class MpesaSettings(models.Model):
     )
     paybill_number = models.CharField(max_length=20, blank=True, help_text="The bank's Paybill, e.g. 400200.")
     account_number = models.CharField(max_length=30, blank=True, help_text='Your account number at that bank.')
+    bank_name = models.CharField(max_length=80, blank=True, help_text='Shown to customers, e.g. on the footer and FAQ.')
     # On by default: prompts start reaching clients as soon as the keys are complete AND pass Test
     # connection (see payments.mpesa.admin_config) - never before. Turning it off pauses them.
     is_enabled = models.BooleanField(
@@ -235,12 +236,8 @@ class MpesaSettings(models.Model):
 
     @classmethod
     def load(cls):
-        obj, _ = cls.objects.get_or_create(
-            pk=1, defaults={
-                'paybill_number': settings.COMPANY_PAYBILL_NUMBER,
-                'account_number': settings.COMPANY_PAYBILL_ACCOUNT,
-            },
-        )
+        # No defaults: SilverLake's own payment details live only here, entered by an admin.
+        obj, _ = cls.objects.get_or_create(pk=1)
         return obj
 
     @classmethod
