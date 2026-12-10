@@ -163,6 +163,12 @@ const routes = [
     meta: { title: 'Pay for Your Trip | SilverLake Car Rentals' },
   },
   {
+    path: '/invoice/:token',
+    name: 'invoice',
+    component: () => import('../views/InvoiceView.vue'),
+    meta: { title: 'Invoice | SilverLake Car Rentals' },
+  },
+  {
     path: '/dispute-payment/:token/:paymentId',
     name: 'dispute-payment',
     component: () => import('../views/DisputePaymentView.vue'),

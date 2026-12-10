@@ -1,3 +1,7 @@
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -72,6 +76,13 @@ class Payment(models.Model):
     dispute_resolution_note = models.TextField(blank=True)
     dispute_resolved_at = models.DateTimeField(null=True, blank=True)
 
+    # Set when the payment was started from an invoice's Pay now (or staff sending its prompt) -
+    # lets an invoice cap how many M-Pesa prompts its public link can fire (see
+    # payments.invoices.PROMPTS_PER_INVOICE_PER_HOUR) and show what was paid against it.
+    invoice = models.ForeignKey(
+        'Invoice', null=True, blank=True, on_delete=models.SET_NULL, related_name='payments',
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -80,6 +91,100 @@ class Payment(models.Model):
 
     def __str__(self):
         return f'{self.get_method_display()} - {self.amount} ({self.status})'
+
+
+# How long an invoice's private link keeps opening after it was made - long enough for a
+# corporate client's 30-day terms plus some slack, short enough that a link forwarded around
+# months ago stops showing the client's details. Staff can make a fresh invoice any time.
+INVOICE_LINK_LIFETIME = timedelta(days=90)
+
+
+class InvoiceStatus(models.TextChoices):
+    UNPAID = 'unpaid', 'Unpaid'
+    PARTLY_PAID = 'partly_paid', 'Partly paid'
+    PAID = 'paid', 'Paid'
+    OVERDUE = 'overdue', 'Overdue'
+    CANCELLED = 'cancelled', 'Cancelled'
+
+
+class Invoice(models.Model):
+    """A numbered bill for a booking, sent to the client at a private no-login link
+    (FRONTEND_URL/invoice/<token>) by SMS, WhatsApp or email - the same idea as Rentipay's tenant
+    invoices. The page shows what's owed and, when Daraja is configured, Pay now sends an M-Pesa
+    prompt to the client's phone; the money lands in the company Paybill/bank account (see
+    payments.mpesa.initiate_stk_push and MPESA_PAY_TO_BANK).
+
+    What's owed is always worked out live from the booking (balance_due), never frozen here, so
+    a payment made any other way (cash, bank transfer, the booking page) is reflected on the
+    invoice too. `amount` is only what the invoice was raised for, kept for the record."""
+
+    booking = models.ForeignKey(Booking, on_delete=models.CASCADE, related_name='invoices')
+    number = models.CharField(max_length=30, unique=True, blank=True)
+    token = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    due_date = models.DateField(null=True, blank=True)
+    # Where it's sent and where Pay now prompts by default: the booking's own contact details
+    # unless staff typed different ones (e.g. a company's accounts person, not the rider).
+    phone_number = models.CharField(max_length=20, blank=True)
+    email = models.EmailField(blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    sent_via = models.CharField(max_length=60, blank=True, help_text='Comma-separated: sms, email, whatsapp')
+    is_cancelled = models.BooleanField(default=False)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.number} - booking #{self.booking_id}'
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.number:
+            # Numbered from the primary key once it exists: unique and ever-increasing without a
+            # separate counter that two simultaneous invoices could race on.
+            self.number = f'SL-INV-{self.created_at:%Y}-{self.pk:04d}'
+            super().save(update_fields=['number'])
+
+    @property
+    def balance_due(self):
+        return max(self.booking.balance_due, 0)
+
+    @property
+    def status(self):
+        if self.is_cancelled:
+            return InvoiceStatus.CANCELLED
+        if self.booking.balance_due <= 0:
+            return InvoiceStatus.PAID
+        if self.due_date and timezone.localdate() > self.due_date:
+            return InvoiceStatus.OVERDUE
+        if self.payments.filter(status='successful').exists():
+            return InvoiceStatus.PARTLY_PAID
+        return InvoiceStatus.UNPAID
+
+    @property
+    def link_expires_at(self):
+        return self.created_at + INVOICE_LINK_LIFETIME
+
+    @property
+    def is_link_expired(self):
+        return self.is_cancelled or timezone.now() > self.link_expires_at
+
+    @property
+    def url(self):
+        return f"{settings.FRONTEND_URL.rstrip('/')}/invoice/{self.token}"
+
+    def mark_sent(self, how):
+        methods = [m for m in self.sent_via.split(',') if m]
+        if how not in methods:
+            methods.append(how)
+        self.sent_via = ','.join(methods)
+        self.sent_at = timezone.now()
+        self.save(update_fields=['sent_via', 'sent_at'])
 
 
 class CashDeposit(models.Model):

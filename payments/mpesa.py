@@ -13,13 +13,44 @@ MPESA_B2C_INITIATOR_NAME, MPESA_B2C_SECURITY_CREDENTIAL, MPESA_B2C_CALLBACK_URL.
 Sandbox docs: https://developer.safaricom.co.ke/APIs/BusinessToCustomer
 """
 import base64
+import re
 from datetime import datetime
 
 import requests
 from decouple import config
+from django.conf import settings
 
 MPESA_ENV = config('MPESA_ENV', default='sandbox')
 BASE_URL = 'https://sandbox.safaricom.co.ke' if MPESA_ENV == 'sandbox' else 'https://api.safaricom.co.ke'
+
+
+# The fields STK Push can't run without - see prompts_configured().
+_STK_SETTINGS = (
+    'MPESA_CONSUMER_KEY', 'MPESA_CONSUMER_SECRET', 'MPESA_SHORTCODE', 'MPESA_PASSKEY',
+    'MPESA_CALLBACK_URL', 'MPESA_CALLBACK_SECRET',
+)
+
+
+def prompts_configured():
+    """Whether an M-Pesa PIN prompt can be sent at all - every Daraja STK setting is present.
+    Pages use this to offer Pay now only when it can actually work, instead of a button that
+    always fails until the client's Daraja keys arrive."""
+    return all(config(name, default='').strip() for name in _STK_SETTINGS)
+
+
+def pays_to_bank():
+    """True when prompts pay straight into the company's bank account through its bank's Paybill
+    (PartyB = COMPANY_PAYBILL_NUMBER, AccountReference = COMPANY_PAYBILL_ACCOUNT) rather than into
+    MPESA_SHORTCODE itself - the same routing Rentipay uses for landlords paid into a bank
+    (tested live there: "Ksh1.00 sent to Absa Bank Kenya PLC for account ..."). The Daraja keys
+    can belong to any STK-enabled shortcode; the money never lands on it."""
+    return config('MPESA_PAY_TO_BANK', default=False, cast=bool)
+
+
+def _transaction_desc(text):
+    """Safaricom's TransactionDesc: up to 13 letters, digits and spaces."""
+    cleaned = ' '.join(re.sub(r'[^A-Za-z0-9 ]', '', text or '').split())
+    return cleaned[:13] or 'SilverLake'
 
 
 def get_access_token():
@@ -46,6 +77,14 @@ def initiate_stk_push(phone_number, amount, account_reference, transaction_desc)
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     password = base64.b64encode(f'{shortcode}{passkey}{timestamp}'.encode()).decode()
 
+    party_b = shortcode
+    if pays_to_bank():
+        # Straight to the bank account: the bank's Paybill as the recipient, the account number
+        # as the reference (that's what the bank credits it by). Payments are matched back to
+        # the booking by CheckoutRequestID in the callback, never by this reference.
+        party_b = settings.COMPANY_PAYBILL_NUMBER
+        account_reference = settings.COMPANY_PAYBILL_ACCOUNT
+
     payload = {
         'BusinessShortCode': shortcode,
         'Password': password,
@@ -53,11 +92,11 @@ def initiate_stk_push(phone_number, amount, account_reference, transaction_desc)
         'TransactionType': 'CustomerPayBillOnline',
         'Amount': int(amount),
         'PartyA': phone_number,
-        'PartyB': shortcode,
+        'PartyB': party_b,
         'PhoneNumber': phone_number,
         'CallBackURL': callback_url,
         'AccountReference': account_reference,
-        'TransactionDesc': transaction_desc,
+        'TransactionDesc': _transaction_desc(transaction_desc),
     }
 
     response = requests.post(

@@ -1,6 +1,13 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .invoice_views import (
+    AdminInvoiceViewSet,
+    public_invoice_detail,
+    public_invoice_pay,
+    public_invoice_payment_status,
+    public_invoice_pdf,
+)
 from .views import (
     PaymentViewSet,
     declare_bank_transfer,
@@ -19,6 +26,7 @@ from .views import (
 
 router = DefaultRouter()
 router.register('payments', PaymentViewSet, basename='payment')
+router.register('admin/invoices', AdminInvoiceViewSet, basename='admin-invoice')
 
 urlpatterns = router.urls + [
     path('payments/mpesa/stk-push/', stk_push, name='mpesa-stk-push'),
@@ -36,4 +44,11 @@ urlpatterns = router.urls + [
     ),
     path('pay/<uuid:token>/payments/<int:payment_id>/', token_payment_status, name='token-payment-status'),
     path('pay/<uuid:token>/payments/<int:payment_id>/dispute/', token_dispute_payment, name='token-dispute-payment'),
+    path('invoices/<uuid:token>/', public_invoice_detail, name='public-invoice-detail'),
+    path('invoices/<uuid:token>/pay/', public_invoice_pay, name='public-invoice-pay'),
+    path('invoices/<uuid:token>/pdf/', public_invoice_pdf, name='public-invoice-pdf'),
+    path(
+        'invoices/<uuid:token>/payments/<int:payment_id>/', public_invoice_payment_status,
+        name='public-invoice-payment-status',
+    ),
 ]

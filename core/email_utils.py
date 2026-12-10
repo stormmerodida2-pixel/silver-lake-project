@@ -20,13 +20,14 @@ def _inline_logo_part():
     return part
 
 
-def send_branded_email(subject, template_name, context, recipient_list=None, bcc=None):
+def send_branded_email(subject, template_name, context, recipient_list=None, bcc=None, attachments=None):
     """Renders template_name (which should extend emails/base_email.html) to HTML,
     derives a plain-text fallback from it, and sends both via EmailMultiAlternatives with
     the brand logo attached inline.
 
     Use `bcc` instead of `recipient_list` when notifying multiple people (e.g. all staff)
-    so they don't see each other's email addresses."""
+    so they don't see each other's email addresses. `attachments` is a list of
+    (filename, bytes, mimetype) tuples, e.g. an invoice PDF."""
     context = {**context, 'subject': subject}
     html_content = render_to_string(template_name, context)
     text_content = strip_tags(html_content)
@@ -40,4 +41,6 @@ def send_branded_email(subject, template_name, context, recipient_list=None, bcc
     )
     message.attach_alternative(html_content, 'text/html')
     message.attach(_inline_logo_part())
+    for filename, content, mimetype in attachments or []:
+        message.attach(filename, content, mimetype)
     message.send()

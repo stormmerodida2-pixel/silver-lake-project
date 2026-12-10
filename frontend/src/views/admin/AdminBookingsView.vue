@@ -6,6 +6,7 @@ import apiClient from '../../api/client'
 import ConditionReportModal from '../../components/ConditionReportModal.vue'
 import CorporateBookingModal from '../../components/admin/CorporateBookingModal.vue'
 import DirectBookingModal from '../../components/admin/DirectBookingModal.vue'
+import SendInvoiceModal from '../../components/admin/SendInvoiceModal.vue'
 import { useAdminList } from '../../composables/useAdminList'
 import { useAuthStore } from '../../stores/auth'
 import { confirmDialog } from '../../utils/dialogs'
@@ -35,6 +36,15 @@ const {
 } = useAdminList('/admin/bookings/', filters)
 const { items: driverOptions, load: loadDriverOptions } = useAdminList('/admin/drivers/')
 const busyId = ref(null)
+
+// Client invoices (numbered, sent by SMS/email/WhatsApp, payable by M-Pesa prompt) - see
+// components/admin/SendInvoiceModal.vue and payments/invoices.py.
+const invoiceBooking = ref(null)
+const showInvoiceModal = ref(false)
+function openInvoices(booking) {
+  invoiceBooking.value = booking
+  showInvoiceModal.value = true
+}
 
 const statusOptions = ['pending', 'confirmed', 'ongoing', 'completed', 'cancelled']
 
@@ -315,6 +325,7 @@ onMounted(() => {
       :driver-options="driverOptions"
       @created="onDirectBookingCreated"
     />
+    <SendInvoiceModal v-model="showInvoiceModal" :booking="invoiceBooking" @paid="load" />
     <CorporateBookingModal
       ref="corpModal"
       v-model="showCorpModal"
@@ -389,6 +400,13 @@ onMounted(() => {
                 <div class="text-xs font-semibold text-danger">
                   Balance due: KES {{ Number(booking.balance_due).toLocaleString() }}
                 </div>
+                <button
+                  v-if="booking.status !== 'cancelled'"
+                  class="mt-1 rounded-md bg-accent-bg px-2 py-0.5 text-xs font-semibold text-on-accent hover:bg-accent-bg-hover"
+                  @click="openInvoices(booking)"
+                >
+                  Send Invoice
+                </button>
                 <button
                   v-if="canRemindBalance(booking)"
                   :disabled="busyId === booking.id || !!balanceRemindDisabledReason(booking)"

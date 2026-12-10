@@ -2227,3 +2227,245 @@ class BankTransferReferenceReuseFlagTests(APITestCase):
         self.client.force_authenticate(user=self.staff)
         response = self.client.get(f'/api/payments/{bank_payment.id}/')
         self.assertFalse(response.json()['reference_reused'])
+
+
+# --- Invoices (payments.invoices / payments.invoice_views) -----------------------------------------
+
+def _stk_ok(*args, **kwargs):
+    return {'CheckoutRequestID': f'ws_CO_invoice_{uuid.uuid4().hex[:8]}', 'ResponseCode': '0'}
+
+
+class InvoiceTests(APITestCase):
+    """Rentipay-style invoices: staff raise and send a numbered invoice, the client pays it at a
+    private link with an M-Pesa prompt that lands in the company Paybill/bank account."""
+
+    def setUp(self):
+        driver = Driver.objects.create(full_name='Invoice Driver', is_active=True)
+        self.vehicle = make_vehicle(driver=driver, price_per_day=Decimal('1000'))
+        customer = User.objects.create_user(username='invoice-client@example.com', password='pass12345!')
+        self.customer = customer
+        self.booking = make_booking(
+            customer, self.vehicle, driver=driver, status=BookingStatus.PENDING,
+            customer_phone='254712345678', customer_email='client@example.com',
+        )
+        self.staff = User.objects.create_user(username='invoice-staff@example.com', password='pass12345!', is_staff=True)
+
+    def _create(self, **data):
+        self.client.force_authenticate(self.staff)
+        response = self.client.post('/api/admin/invoices/', {'booking': self.booking.pk, **data}, format='json')
+        self.client.force_authenticate(None)
+        return response
+
+    def _invoice(self, **data):
+        from .models import Invoice
+
+        response = self._create(**data)
+        self.assertEqual(response.status_code, 201, response.data)
+        return Invoice.objects.get(pk=response.data['id'])
+
+    # Raising
+
+    def test_staff_create_numbered_invoice_for_the_balance_with_booking_contacts(self):
+        response = self._create()
+        self.assertEqual(response.status_code, 201)
+        self.assertRegex(response.data['number'], r'^SL-INV-\d{4}-\d{4}$')
+        self.assertEqual(Decimal(response.data['amount']), self.booking.balance_due)
+        self.assertEqual(response.data['phone_number'], '254712345678')
+        self.assertEqual(response.data['email'], 'client@example.com')
+        self.assertEqual(response.data['status'], 'unpaid')
+        self.assertIn('/invoice/', response.data['url'])
+
+    def test_typed_phone_is_normalised_and_a_bad_one_refused(self):
+        self.assertEqual(self._create(phone_number='0722 000 111').data['phone_number'], '254722000111')
+        self.assertEqual(self._create(phone_number='12345').status_code, 400)
+
+    def test_customers_cannot_raise_invoices(self):
+        self.client.force_authenticate(self.customer)
+        response = self.client.post('/api/admin/invoices/', {'booking': self.booking.pk}, format='json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_org_staff_cannot_invoice_another_fleets_booking(self):
+        org = FleetPartner.objects.create(name='Other Fleet', platform_fee_percent=Decimal('10'))
+        org_staff = User.objects.create_user(username='other-fleet@example.com', password='pass12345!', is_staff=True)
+        StaffOrganization.objects.create(user=org_staff, organization=org)
+        self.client.force_authenticate(org_staff)
+        response = self.client.post('/api/admin/invoices/', {'booking': self.booking.pk}, format='json')
+        self.assertEqual(response.status_code, 404)
+
+    # The client's link
+
+    def test_public_link_shows_the_bill_with_the_phone_masked(self):
+        invoice = self._invoice()
+        response = self.client.get(f'/api/invoices/{invoice.token}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['number'], invoice.number)
+        self.assertEqual(response.data['phone_masked'], '0712 ••• 678')
+        self.assertNotIn('254712345678', str(response.data))
+        self.assertEqual(response.data['paybill_number'], '400200')
+        self.assertFalse(response.data['can_prompt'])  # no Daraja keys in tests
+
+    def test_cancelled_or_expired_link_is_not_found(self):
+        from .models import INVOICE_LINK_LIFETIME, Invoice
+
+        invoice = self._invoice()
+        invoice.is_cancelled = True
+        invoice.save()
+        self.assertEqual(self.client.get(f'/api/invoices/{invoice.token}/').status_code, 404)
+        old = self._invoice()
+        Invoice.objects.filter(pk=old.pk).update(created_at=timezone.now() - INVOICE_LINK_LIFETIME - timedelta(days=1))
+        self.assertEqual(self.client.get(f'/api/invoices/{old.token}/').status_code, 404)
+
+    def test_pay_now_without_daraja_points_to_the_paybill(self):
+        invoice = self._invoice()
+        response = self.client.post(f'/api/invoices/{invoice.token}/pay/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('400200', response.data['detail'])
+
+    @patch('payments.invoices.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.initiate_stk_push', side_effect=_stk_ok)
+    def test_pay_now_prompts_the_typed_number_for_the_balance(self, mock_stk, _configured):
+        invoice = self._invoice()
+        response = self.client.post(f'/api/invoices/{invoice.token}/pay/', {'phone_number': '0733 111 222'}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        payment = Payment.objects.get(pk=response.data['payment_id'])
+        self.assertEqual(payment.invoice, invoice)
+        self.assertEqual(payment.phone_number, '254733111222')
+        self.assertEqual(payment.amount, self.booking.balance_due)
+        self.assertEqual(mock_stk.call_args.kwargs['phone_number'], '254733111222')
+
+    @patch('payments.invoices.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.initiate_stk_push', side_effect=_stk_ok)
+    def test_blank_phone_uses_the_number_on_the_invoice(self, mock_stk, _configured):
+        invoice = self._invoice()
+        response = self.client.post(f'/api/invoices/{invoice.token}/pay/', {}, format='json')
+        self.assertEqual(response.status_code, 202)
+        self.assertEqual(mock_stk.call_args.kwargs['phone_number'], '254712345678')
+
+    @patch('payments.invoices.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.initiate_stk_push', side_effect=_stk_ok)
+    def test_public_link_prompt_cap_per_hour(self, mock_stk, _configured):
+        from .invoices import PROMPTS_PER_INVOICE_PER_HOUR
+
+        invoice = self._invoice()
+        for _ in range(PROMPTS_PER_INVOICE_PER_HOUR):
+            Payment.objects.create(
+                booking=self.booking, invoice=invoice, method=PaymentMethod.MPESA,
+                amount=Decimal('1'), status=PaymentStatus.FAILED,
+            )
+        response = self.client.post(f'/api/invoices/{invoice.token}/pay/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Too many', response.data['detail'])
+        mock_stk.assert_not_called()
+
+    @patch('payments.invoices.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.initiate_stk_push', side_effect=_stk_ok)
+    def test_staff_can_send_the_prompt_to_the_clients_phone(self, mock_stk, _configured):
+        invoice = self._invoice()
+        self.client.force_authenticate(self.staff)
+        response = self.client.post(
+            f'/api/admin/invoices/{invoice.pk}/prompt/', {'phone_number': '0799 000 111'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(mock_stk.call_args.kwargs['phone_number'], '254799000111')
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.phone_number, '254799000111')
+
+    @patch('payments.invoices.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.initiate_stk_push', side_effect=_stk_ok)
+    def test_corporate_invoice_can_be_paid_in_parts_below_the_deposit(self, mock_stk, _configured):
+        from core.models import CorporateAccount
+
+        self.booking.corporate_account = CorporateAccount.objects.create(name='Acme Ltd')
+        self.booking.save()
+        invoice = self._invoice()
+        response = self.client.post(f'/api/invoices/{invoice.token}/pay/', {'amount': '1'}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+
+    # Status
+
+    def test_status_follows_the_booking_balance_and_due_date(self):
+        invoice = self._invoice(due_date=str(timezone.localdate() - timedelta(days=1)))
+        self.assertEqual(invoice.status, 'overdue')
+        Payment.objects.create(
+            booking=self.booking, invoice=invoice, method=PaymentMethod.MPESA,
+            amount=self.booking.balance_due, status=PaymentStatus.SUCCESSFUL,
+        )
+        self.assertEqual(invoice.status, 'paid')
+        self.assertEqual(invoice.balance_due, 0)
+
+    # Sending
+
+    @patch('notifications.sms.send_sms')
+    def test_send_sms_carries_the_link_and_marks_it_sent(self, mock_sms):
+        invoice = self._invoice()
+        self.client.force_authenticate(self.staff)
+        response = self.client.post(f'/api/admin/invoices/{invoice.pk}/send-sms/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        phone, text = mock_sms.call_args.args
+        self.assertEqual(phone, '254712345678')
+        self.assertIn(invoice.number, text)
+        self.assertIn(str(invoice.token), text)
+        self.assertIn('sms', response.data['sent_via'])
+
+    def test_send_email_attaches_the_pdf(self):
+        invoice = self._invoice()
+        self.client.force_authenticate(self.staff)
+        response = self.client.post(f'/api/admin/invoices/{invoice.pk}/send-email/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[-1]
+        self.assertEqual(message.to, ['client@example.com'])
+        pdfs = [a for a in message.attachments if getattr(a, 'filename', a[0] if isinstance(a, tuple) else '') == f'{invoice.number}.pdf']
+        self.assertEqual(len(pdfs), 1)
+        content = pdfs[0][1] if isinstance(pdfs[0], tuple) else pdfs[0].content
+        self.assertTrue(content.startswith(b'%PDF'))
+
+    def test_whatsapp_returns_a_prefilled_link(self):
+        invoice = self._invoice()
+        self.client.force_authenticate(self.staff)
+        response = self.client.post(f'/api/admin/invoices/{invoice.pk}/whatsapp/', {}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data['whatsapp_url'].startswith('https://wa.me/254712345678?text='))
+
+    def test_public_pdf(self):
+        invoice = self._invoice()
+        response = self.client.get(f'/api/invoices/{invoice.token}/pdf/')
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.content.startswith(b'%PDF'))
+
+
+class StkRoutingTests(TestCase):
+    """MPESA_PAY_TO_BANK sends the prompt's money straight to the company bank account through
+    its bank's Paybill - the Rentipay routing - instead of to MPESA_SHORTCODE."""
+
+    def _push(self, pay_to_bank):
+        from . import mpesa
+
+        values = {
+            'MPESA_SHORTCODE': '600999', 'MPESA_PASSKEY': 'key', 'MPESA_CALLBACK_URL': 'https://x.example/cb',
+            'MPESA_CALLBACK_SECRET': 's', 'MPESA_PAY_TO_BANK': pay_to_bank,
+        }
+
+        def fake_config(name, default=None, cast=None):
+            value = values.get(name, default)
+            return cast(value) if cast and value is not None else value
+
+        with patch('payments.mpesa.config', side_effect=fake_config), \
+                patch('payments.mpesa.get_access_token', return_value='t'), \
+                patch('payments.mpesa.requests.post') as mock_post:
+            mock_post.return_value.json.return_value = {'CheckoutRequestID': 'ws'}
+            mpesa.initiate_stk_push('254712345678', 100, 'SILVERLAKE-1', 'Booking 1 extra long text')
+        return mock_post.call_args.kwargs['json']
+
+    def test_pays_into_the_bank_account_when_enabled(self):
+        payload = self._push(True)
+        self.assertEqual(payload['BusinessShortCode'], '600999')
+        self.assertEqual(payload['PartyB'], '400200')
+        self.assertEqual(payload['AccountReference'], '01101465587001')
+        self.assertLessEqual(len(payload['TransactionDesc']), 13)
+
+    def test_pays_the_shortcode_by_default(self):
+        payload = self._push(False)
+        self.assertEqual(payload['PartyB'], '600999')
+        self.assertEqual(payload['AccountReference'], 'SILVERLAKE-1')

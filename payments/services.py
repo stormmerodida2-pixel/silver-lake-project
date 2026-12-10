@@ -343,16 +343,19 @@ _CLOSED_BOOKING_STATUSES = {BookingStatus.CANCELLED, BookingStatus.COMPLETED}
 STK_PUSH_RETRY_COOLDOWN = timedelta(seconds=60)
 
 
-def initiate_stk_push_payment(booking, phone_number, amount):
-    """Shared by both the logged-in customer payment flow and the no-login token payment page -
-    validates the amount against the booking, creates the Payment row, and kicks off the STK
-    Push prompt. Raises PaymentValidationError on any failure; the Payment row it already
-    created is marked FAILED before re-raising so it isn't left stuck as PENDING."""
+def initiate_stk_push_payment(booking, phone_number, amount, invoice=None):
+    """Shared by the logged-in customer payment flow, the no-login token payment page and
+    invoices (payments.invoices) - validates the amount against the booking, creates the Payment
+    row, and kicks off the STK Push prompt. Raises PaymentValidationError on any failure; the
+    Payment row it already created is marked FAILED before re-raising so it isn't left stuck as
+    PENDING."""
     if booking.status in _CLOSED_BOOKING_STATUSES:
         raise PaymentValidationError(f'This booking is already {booking.get_status_display().lower()}.')
     if amount <= 0:
         raise PaymentValidationError('Amount must be greater than zero.')
-    if not booking.is_deposit_paid and amount < booking.deposit_amount:
+    # A corporate account is billed by invoice and can settle it in parts - the upfront-deposit
+    # rule is for ordinary bookings only (see Booking.bills_via_invoice).
+    if not booking.bills_via_invoice and not booking.is_deposit_paid and amount < booking.deposit_amount:
         raise PaymentValidationError(f'First payment must be at least the deposit of {booking.deposit_amount}.')
 
     try:
@@ -375,6 +378,7 @@ def initiate_stk_push_payment(booking, phone_number, amount):
 
             payment = Payment.objects.create(
                 booking=booking, method=PaymentMethod.MPESA, amount=amount, phone_number=phone_number,
+                invoice=invoice,
             )
     except OperationalError:
         raise PaymentValidationError(CONCURRENT_UPDATE_MESSAGE)
@@ -384,7 +388,7 @@ def initiate_stk_push_payment(booking, phone_number, amount):
             phone_number=phone_number,
             amount=amount,
             account_reference=f'SILVERLAKE-{booking.pk}',
-            transaction_desc='SilverLake Car Rentals booking payment',
+            transaction_desc=f'Booking {booking.pk}',
         )
     except Exception as exc:
         payment.status = PaymentStatus.FAILED
