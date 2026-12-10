@@ -134,8 +134,10 @@ class MpesaSettings(models.Model):
     )
     paybill_number = models.CharField(max_length=20, blank=True, help_text="The bank's Paybill, e.g. 400200.")
     account_number = models.CharField(max_length=30, blank=True, help_text='Your account number at that bank.')
+    # On by default: prompts start reaching clients as soon as the keys are complete AND pass Test
+    # connection (see payments.mpesa.admin_config) - never before. Turning it off pauses them.
     is_enabled = models.BooleanField(
-        default=False, help_text='Offer M-Pesa prompts to clients. Test the connection before turning this on.',
+        default=True, help_text='Offer M-Pesa prompts to clients once the keys pass Test connection.',
     )
     last_tested_at = models.DateTimeField(null=True, blank=True)
     last_test_ok = models.BooleanField(default=False)

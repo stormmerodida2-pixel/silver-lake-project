@@ -60,7 +60,7 @@ def _data(row, request):
     }
 
 
-def _validate(row):
+def _validate(row, turning_on=False):
     errors = {}
     if row.environment not in MpesaSettings.Environment.values:
         errors['environment'] = 'Choose sandbox or production.'
@@ -77,9 +77,11 @@ def _validate(row):
         account = re.sub(r'\s', '', row.account_number or '')
         if not account or len(account) > ACCOUNT_NUMBER_MAX or not account.isalnum():
             errors['account_number'] = f'Enter the account number (letters and digits, up to {ACCOUNT_NUMBER_MAX}).'
-    if row.is_enabled and not row.is_complete():
+    # The switch is on by default and only takes effect once the keys pass Test connection (see
+    # mpesa.admin_config), so it's only refused when someone explicitly turns it back on too early.
+    if turning_on and not row.is_complete():
         errors['is_enabled'] = 'Fill in every field above before switching M-Pesa prompts on.'
-    elif row.is_enabled and not row.last_test_ok:
+    elif turning_on and not row.last_test_ok:
         errors['is_enabled'] = 'Run Test connection successfully before switching M-Pesa prompts on.'
     return errors
 
@@ -112,15 +114,12 @@ class AdminMpesaSettingsView(APIView):
                 setattr(row, field, value)
                 changed.append(field)
         if any(f in changed for f in ('environment', 'shortcode', *SECRET_FIELDS)):
-            # New keys haven't been proven yet: prompts go off until they pass Test connection,
-            # so clients never see a Pay now that can't work.
+            # New keys haven't been proven yet: prompts pause until they pass Test connection
+            # (mpesa.admin_config), so clients never see a Pay now that can't work.
             row.last_test_ok = False
             row.last_tested_at = None
             row.last_error = ''
-            if row.is_enabled and 'is_enabled' not in changed:
-                row.is_enabled = False
-                changed.append('is_enabled')
-        errors = _validate(row)
+        errors = _validate(row, turning_on='is_enabled' in changed and row.is_enabled)
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
         row.updated_by = request.user

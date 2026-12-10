@@ -129,9 +129,9 @@ const statusLine = computed(() => {
   if (!s) return ''
   if (s.prompts_live && s.active_source === 'admin') return 'M-Pesa prompts are ON, using the keys saved here.'
   if (s.prompts_live) return 'M-Pesa prompts are ON, using the server environment settings.'
-  if (s.is_complete && s.last_test_ok) return 'Keys tested. Switch M-Pesa prompts on when you are ready.'
-  if (s.is_complete) return 'Keys saved. Test them, then switch M-Pesa prompts on.'
-  return 'M-Pesa prompts are OFF. Clients pay from the M-Pesa menu until this is set up.'
+  if (!s.is_enabled) return 'M-Pesa prompts are PAUSED. Clients pay from the M-Pesa menu.'
+  if (s.is_complete) return 'Keys saved. Run Test connection: M-Pesa prompts start as soon as it passes.'
+  return 'M-Pesa prompts start once the keys below are saved and pass Test connection. Until then clients pay from the M-Pesa menu.'
 })
 
 const inputClass =
@@ -323,7 +323,10 @@ onMounted(load)
         </div>
 
         <div class="mt-5 border-t border-border-subtle pt-5">
-          <p class="text-sm text-foreground-secondary">3. Offer M-Pesa prompts to clients</p>
+          <p class="text-sm text-foreground-secondary">3. M-Pesa prompts for clients</p>
+          <p class="text-xs text-foreground-subtle">
+            On by default: clients get the prompt as soon as the keys pass Test connection. Pause it any time.
+          </p>
           <p v-if="errors.is_enabled" class="mt-1 text-sm text-danger">{{ errors.is_enabled }}</p>
           <button
             v-if="!state.is_enabled"
@@ -331,7 +334,7 @@ onMounted(load)
             class="mt-2 rounded-md bg-accent-bg px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
             @click="setEnabled(true)"
           >
-            {{ toggling ? 'Switching on...' : 'Switch M-Pesa prompts on' }}
+            {{ toggling ? 'Resuming...' : 'Resume M-Pesa prompts' }}
           </button>
           <button
             v-else
@@ -339,7 +342,7 @@ onMounted(load)
             class="mt-2 rounded-md border border-danger-border px-4 py-2 text-sm font-semibold text-danger transition hover:bg-red-500 hover:text-foreground disabled:opacity-60"
             @click="setEnabled(false)"
           >
-            {{ toggling ? 'Switching off...' : 'Switch M-Pesa prompts off' }}
+            {{ toggling ? 'Pausing...' : 'Pause M-Pesa prompts' }}
           </button>
           <p v-if="!state.is_complete" class="mt-1 text-xs text-foreground-subtle">Save every field above first.</p>
           <p v-else-if="!state.last_test_ok && !state.is_enabled" class="mt-1 text-xs text-foreground-subtle">

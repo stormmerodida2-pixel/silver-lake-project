@@ -2509,7 +2509,7 @@ class MpesaSettingsTests(APITestCase):
         self.assertEqual(data['paybill_number'], '400200')
         self.assertEqual(data['account_number'], '01101465587001')
         self.assertEqual(data['active_source'], 'env')
-        self.assertFalse(data['is_enabled'])
+        self.assertTrue(data['is_enabled'])  # on by default - takes effect once keys pass the test
 
     def test_secrets_are_encrypted_and_never_sent_back(self):
         from django.db import connection
@@ -2542,7 +2542,8 @@ class MpesaSettingsTests(APITestCase):
         self.assertIn('paybill_number', response.data)
         self.assertIn('callback_url', response.data)
 
-    def test_cannot_switch_on_until_complete(self):
+    def test_cannot_switch_back_on_until_complete(self):
+        self.client.patch(self.URL, {'is_enabled': False}, format='json')
         response = self.client.patch(self.URL, {'is_enabled': True}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('is_enabled', response.data)
@@ -2553,24 +2554,27 @@ class MpesaSettingsTests(APITestCase):
         self._save()
         cfg = mpesa.active_config()
         self.assertEqual(cfg.source, 'admin')
-        self.assertFalse(mpesa.prompts_configured())  # saved but not switched on yet
-        refused = self.client.patch(self.URL, {'is_enabled': True}, format='json')
-        self.assertEqual(refused.status_code, 400)  # not tested yet
+        self.assertFalse(mpesa.prompts_configured())  # on by default, but not tested yet
         self._pass_test()
+        self.assertTrue(mpesa.prompts_configured())  # live as soon as the test passes
+        self.client.patch(self.URL, {'is_enabled': False}, format='json')
+        self.assertFalse(mpesa.prompts_configured())  # paused
         self.assertEqual(self.client.patch(self.URL, {'is_enabled': True}, format='json').status_code, 200)
         self.assertTrue(mpesa.prompts_configured())
 
-    def test_changing_keys_switches_prompts_off_until_retested(self):
+    def test_changing_keys_pauses_prompts_until_retested(self):
         from . import mpesa
 
         self._save()
         self._pass_test()
-        self.client.patch(self.URL, {'is_enabled': True}, format='json')
+        self.assertTrue(mpesa.prompts_configured())
         response = self.client.patch(self.URL, {'passkey': 'a-new-passkey'}, format='json')
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data['is_enabled'])
+        self.assertTrue(response.data['is_enabled'])
         self.assertFalse(response.data['last_test_ok'])
         self.assertFalse(mpesa.prompts_configured())
+        self._pass_test()
+        self.assertTrue(mpesa.prompts_configured())
         self.assertEqual(mpesa.payment_destination(), ('400200', '01101465587001'))
 
     def test_prompt_uses_saved_keys_and_pays_the_bank_account(self):

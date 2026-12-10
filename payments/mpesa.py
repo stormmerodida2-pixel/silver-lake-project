@@ -89,7 +89,8 @@ def admin_config(row):
         pay_to_bank=row.pay_to_bank,
         paybill_number=row.paybill_number,
         account_number=row.account_number,
-        enabled=row.is_enabled,
+        # Switched on AND proven by Test connection - untested keys never reach clients.
+        enabled=row.is_enabled and row.last_test_ok,
     )
 
 
