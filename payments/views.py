@@ -28,6 +28,7 @@ from .serializers import (
 )
 from .services import (
     PaymentValidationError,
+    check_while_polling,
     confirm_offline_payment,
     declare_offline_payment,
     initiate_stk_push_payment,
@@ -57,6 +58,12 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = Payment.objects.all()
     serializer_class = PaymentSerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        # The booking page polls this while waiting for an M-Pesa prompt - if the callback is
+        # late, ask Safaricom so the customer still sees "paid" (services.check_while_polling).
+        check_while_polling(self.get_object())
+        return super().retrieve(request, *args, **kwargs)
 
     def get_permissions(self):
         if self.action == 'retrieve':
@@ -453,6 +460,8 @@ def token_payment_status(request, token, payment_id):
     someone else's payment."""
     booking = _get_booking_by_token(token)
     payment = get_object_or_404(Payment, pk=payment_id, booking=booking)
+    check_while_polling(payment)
+    payment.refresh_from_db()
     return Response({'status': payment.status})
 
 
@@ -522,8 +531,15 @@ def mpesa_callback(request, secret):
     CheckoutRequestID they're keyed on is also returned to the customer's own browser when the
     STK push is initiated, so without this secret anyone could forge a "payment succeeded"
     callback for a booking they never actually paid for."""
-    expected_secret = config('MPESA_CALLBACK_SECRET', default='')
-    if not expected_secret or not hmac.compare_digest(secret, expected_secret):
+    # The env secret, plus the one generated for keys saved in Admin > M-Pesa (Daraja) - see
+    # payments.mpesa.active_config. Either is genuine; anything else is refused.
+    from .models import MpesaSettings
+
+    expected_secrets = [config('MPESA_CALLBACK_SECRET', default='')]
+    saved = MpesaSettings.current()
+    if saved is not None:
+        expected_secrets.append(saved.callback_secret)
+    if not any(expected and hmac.compare_digest(secret, expected) for expected in expected_secrets):
         return Response(status=status.HTTP_404_NOT_FOUND)
 
     body = request.data.get('Body', {}).get('stkCallback', {})
@@ -585,3 +601,20 @@ def mpesa_b2c_result(request, secret):
         disbursement.save(update_fields=['b2c_failed_at', 'notes'])
 
     return Response(status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def payment_config(request):
+    """What the booking/payment pages need to know before showing payment options: whether M-Pesa
+    PIN prompts are switched on (Admin > M-Pesa (Daraja), or the MPESA_* env fallback - see
+    payments.mpesa.prompts_configured) and the Paybill/account customers pay manually. Nothing
+    secret - the same Paybill is printed on every page."""
+    from . import mpesa
+
+    paybill, account = mpesa.payment_destination()
+    return Response({
+        'mpesa_prompts': mpesa.prompts_configured(),
+        'paybill_number': paybill,
+        'paybill_account': account,
+    })

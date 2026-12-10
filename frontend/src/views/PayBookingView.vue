@@ -1,15 +1,19 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
 import PhoneInput from '../components/PhoneInput.vue'
-import { MPESA_ENABLED, PAYBILL, PAYBILL_FALLBACK_TEXT, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
+import { usePaymentConfig } from '../utils/paymentConfig'
+import { PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 
 const route = useRoute()
 
-// MPESA_ENABLED lives in utils/paymentDetails.js, shared with BookingView.
-const primaryMethod = computed(() => (MPESA_ENABLED ? 'mpesa' : 'bank_transfer'))
+// M-Pesa prompts follow the Admin > M-Pesa (Daraja) switch (utils/paymentConfig.js), shared with
+// BookingView; the manual Paybill option is always offered alongside.
+const { mpesaEnabled, paybill, paybillFallbackText } = usePaymentConfig()
+const primaryMethod = computed(() => (mpesaEnabled.value ? 'mpesa' : 'bank_transfer'))
+const METHOD_LABELS = { mpesa: 'Pay with M-Pesa', bank_transfer: PAYBILL_METHOD_LABEL, cash: 'Cash' }
 
 const booking = ref(null)
 const loading = ref(true)
@@ -18,6 +22,16 @@ const loadError = ref('')
 const phoneNumber = ref('')
 const payOption = ref('deposit') // 'deposit' | 'full'
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'cash' | 'bank_transfer'
+// The switch loads after the page: move a client still on the old default to the new one.
+watch(primaryMethod, (now, before) => {
+  if (paymentMethod.value === before) paymentMethod.value = now
+})
+// Cash only when a driver is assigned who's allowed to take it.
+const methodOptions = computed(() => [
+  ...(mpesaEnabled.value ? ['mpesa'] : []),
+  'bank_transfer',
+  ...(booking.value?.driver_name && booking.value?.driver_cash_enabled ? ['cash'] : []),
+])
 const submitting = ref(false)
 const error = ref('')
 const requested = ref(false)
@@ -123,7 +137,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      `Could not start M-Pesa payment. You can also pay via ${PAYBILL_FALLBACK_TEXT}.`
+      `Could not start M-Pesa payment. You can also pay via ${paybillFallbackText.value}.`
   } finally {
     submitting.value = false
   }
@@ -360,33 +374,22 @@ onMounted(loadBooking)
             {{ Number(booking.balance_due).toLocaleString() }}.
           </div>
 
-          <div v-if="booking.driver_name">
+          <div v-if="methodOptions.length > 1">
             <label class="mb-1 block text-sm text-foreground-muted">How would you like to pay?</label>
-            <div class="grid gap-3" :class="booking.driver_cash_enabled ? 'grid-cols-2' : 'grid-cols-1'">
+            <div class="grid gap-3" :class="methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'">
               <button
+                v-for="method in methodOptions"
+                :key="method"
                 type="button"
                 class="rounded-md border px-3 py-2 text-sm font-semibold"
                 :class="
-                  paymentMethod === primaryMethod
+                  paymentMethod === method
                     ? 'border-accent-border-strong bg-accent-bg text-on-accent'
                     : 'border-border text-foreground-secondary'
                 "
-                @click="paymentMethod = primaryMethod"
+                @click="paymentMethod = method"
               >
-                {{ MPESA_ENABLED ? 'M-Pesa' : PAYBILL_METHOD_LABEL }}
-              </button>
-              <button
-                v-if="booking.driver_cash_enabled"
-                type="button"
-                class="rounded-md border px-3 py-2 text-sm font-semibold"
-                :class="
-                  paymentMethod === 'cash'
-                    ? 'border-accent-border-strong bg-accent-bg text-on-accent'
-                    : 'border-border text-foreground-secondary'
-                "
-                @click="paymentMethod = 'cash'"
-              >
-                Cash
+                {{ METHOD_LABELS[method] }}
               </button>
             </div>
           </div>
@@ -417,10 +420,10 @@ onMounted(loadBooking)
             <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
               <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
               <p class="mt-2">
-                On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ PAYBILL.bank }}:
+                On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ paybill.bank }}:
               </p>
-              <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ PAYBILL.number }}</span></p>
-              <p>Account No: <span class="font-semibold text-foreground">{{ PAYBILL.account }}</span></p>
+              <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ paybill.number }}</span></p>
+              <p>Account No: <span class="font-semibold text-foreground">{{ paybill.account }}</span></p>
               <p class="mt-2 text-xs text-foreground-subtle">
                 Use your name and booking #{{ booking.id }} as the transfer reference, so we can match your payment.
               </p>
@@ -443,8 +446,8 @@ onMounted(loadBooking)
               <label class="flex items-start gap-2">
                 <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                 <span>
-                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ PAYBILL.number }}, account
-                  {{ PAYBILL.account }}.
+                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ paybill.number }}, account
+                  {{ paybill.account }}.
                 </span>
               </label>
             </div>

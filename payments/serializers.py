@@ -4,7 +4,7 @@ from rest_framework import serializers
 
 from bookings.models import Booking
 
-from .models import CashDeposit, Payment, PaymentMethod, PaymentStatus
+from .models import CashDeposit, Invoice, Payment, PaymentMethod, PaymentStatus
 
 # A declared bank transfer must come with at least this many characters of transaction
 # reference - not validated against the strict 10-character M-Pesa format a cash deposit's
@@ -124,3 +124,84 @@ class PublicBookingPaymentSerializer(serializers.ModelSerializer):
             {'id': p.id, 'method': p.method, 'amount': p.amount, 'note': p.note, 'created_at': p.created_at}
             for p in payments
         ]
+
+
+class InvoiceSerializer(serializers.ModelSerializer):
+    """Staff view of an invoice (admin dashboard)."""
+    status = serializers.CharField(read_only=True)
+    balance_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    url = serializers.CharField(read_only=True)
+    customer_name = serializers.CharField(source='booking.customer_name', read_only=True)
+    vehicle_name = serializers.CharField(source='booking.vehicle.name', read_only=True)
+    link_expires_at = serializers.DateTimeField(read_only=True)
+    created_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Invoice
+        fields = [
+            'id', 'number', 'booking', 'customer_name', 'vehicle_name', 'amount', 'balance_due', 'due_date',
+            'phone_number', 'email', 'note', 'status', 'sent_at', 'sent_via', 'url', 'is_cancelled',
+            'link_expires_at', 'created_by_name', 'created_at',
+        ]
+        read_only_fields = ['number', 'sent_at', 'sent_via', 'is_cancelled', 'created_at']
+
+    def get_created_by_name(self, obj):
+        if not obj.created_by_id:
+            return None
+        return obj.created_by.get_full_name() or obj.created_by.email
+
+
+class PublicInvoiceSerializer(serializers.ModelSerializer):
+    """What the client sees at the private invoice link - the bill and how to pay, nothing else
+    about the booking or anyone's account. The phone on file is shown masked."""
+    status = serializers.CharField(read_only=True)
+    balance_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    customer_name = serializers.CharField(source='booking.customer_name', read_only=True)
+    company_name = serializers.SerializerMethodField()
+    booking_id = serializers.IntegerField(source='booking.id', read_only=True)
+    vehicle_name = serializers.CharField(source='booking.vehicle.name', read_only=True)
+    service_type = serializers.CharField(source='booking.get_service_type_display', read_only=True)
+    start_date = serializers.DateField(source='booking.start_date', read_only=True)
+    end_date = serializers.DateField(source='booking.end_date', read_only=True)
+    total_amount = serializers.DecimalField(
+        source='booking.total_amount', max_digits=10, decimal_places=2, read_only=True,
+    )
+    amount_paid = serializers.DecimalField(
+        source='booking.amount_paid', max_digits=10, decimal_places=2, read_only=True,
+    )
+    phone_masked = serializers.SerializerMethodField()
+    can_prompt = serializers.SerializerMethodField()
+    paybill_number = serializers.SerializerMethodField()
+    paybill_account = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Invoice
+        fields = [
+            'number', 'status', 'created_at', 'due_date', 'note', 'customer_name', 'company_name', 'booking_id',
+            'vehicle_name', 'service_type', 'start_date', 'end_date', 'total_amount', 'amount_paid',
+            'balance_due', 'phone_masked', 'can_prompt', 'paybill_number', 'paybill_account',
+        ]
+
+    def get_company_name(self, obj):
+        account = obj.booking.corporate_account
+        return account.name if account else None
+
+    def get_phone_masked(self, obj):
+        from .invoices import masked_phone
+
+        return masked_phone(obj.phone_number)
+
+    def get_can_prompt(self, obj):
+        from . import mpesa
+
+        return mpesa.prompts_configured() and obj.balance_due > 0
+
+    def get_paybill_number(self, obj):
+        from . import mpesa
+
+        return mpesa.payment_destination()[0]
+
+    def get_paybill_account(self, obj):
+        from . import mpesa
+
+        return mpesa.payment_destination()[1]

@@ -1,11 +1,20 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .daraja_views import AdminMpesaSettingsView, AdminMpesaTestConnectionView, AdminMpesaTestPromptView
+from .invoice_views import (
+    AdminInvoiceViewSet,
+    public_invoice_detail,
+    public_invoice_pay,
+    public_invoice_payment_status,
+    public_invoice_pdf,
+)
 from .views import (
     PaymentViewSet,
     declare_bank_transfer,
     mpesa_b2c_result,
     mpesa_callback,
+    payment_config,
     redeem_credit,
     stk_push,
     token_declare_bank_transfer_payment,
@@ -19,9 +28,11 @@ from .views import (
 
 router = DefaultRouter()
 router.register('payments', PaymentViewSet, basename='payment')
+router.register('admin/invoices', AdminInvoiceViewSet, basename='admin-invoice')
 
 urlpatterns = router.urls + [
     path('payments/mpesa/stk-push/', stk_push, name='mpesa-stk-push'),
+    path('payment-config/', payment_config, name='payment-config'),
     path('payments/bank-transfer/declare/', declare_bank_transfer, name='declare-bank-transfer'),
     path('payments/referral-credit/redeem/', redeem_credit, name='redeem-referral-credit'),
     path('payments/mpesa/callback/<str:secret>/', mpesa_callback, name='mpesa-callback'),
@@ -36,4 +47,17 @@ urlpatterns = router.urls + [
     ),
     path('pay/<uuid:token>/payments/<int:payment_id>/', token_payment_status, name='token-payment-status'),
     path('pay/<uuid:token>/payments/<int:payment_id>/dispute/', token_dispute_payment, name='token-dispute-payment'),
+    path('admin/mpesa-settings/', AdminMpesaSettingsView.as_view(), name='admin-mpesa-settings'),
+    path(
+        'admin/mpesa-settings/test-connection/', AdminMpesaTestConnectionView.as_view(),
+        name='admin-mpesa-test-connection',
+    ),
+    path('admin/mpesa-settings/test-prompt/', AdminMpesaTestPromptView.as_view(), name='admin-mpesa-test-prompt'),
+    path('invoices/<uuid:token>/', public_invoice_detail, name='public-invoice-detail'),
+    path('invoices/<uuid:token>/pay/', public_invoice_pay, name='public-invoice-pay'),
+    path('invoices/<uuid:token>/pdf/', public_invoice_pdf, name='public-invoice-pdf'),
+    path(
+        'invoices/<uuid:token>/payments/<int:payment_id>/', public_invoice_payment_status,
+        name='public-invoice-payment-status',
+    ),
 ]

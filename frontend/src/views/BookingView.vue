@@ -10,7 +10,8 @@ import VehiclePhotoPlaceholder from '../components/VehiclePhotoPlaceholder.vue'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogStore } from '../stores/catalog'
 import { trackEvent } from '../utils/analytics'
-import { CARD_ENABLED, MPESA_ENABLED, PAYBILL, PAYBILL_FALLBACK_TEXT, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
+import { usePaymentConfig } from '../utils/paymentConfig'
+import { CARD_ENABLED, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 import { showToast } from '../utils/dialogs'
 import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
 
@@ -69,10 +70,22 @@ const paymentPhone = ref(ownPhone)
 const licenseDocument = ref(null)
 const idDocument = ref(null)
 
-// MPESA_ENABLED/CARD_ENABLED live in utils/paymentDetails.js, shared with PayBookingView.
-const primaryMethod = computed(() => (MPESA_ENABLED ? 'mpesa' : 'bank_transfer'))
+// M-Pesa prompts follow the Admin > M-Pesa (Daraja) switch (utils/paymentConfig.js); the manual
+// Paybill option is always offered alongside, so a failed prompt never leaves the customer stuck.
+const { mpesaEnabled, paybill, paybillFallbackText } = usePaymentConfig()
+const primaryMethod = computed(() => (mpesaEnabled.value ? 'mpesa' : 'bank_transfer'))
+const methodOptions = computed(() => [
+  ...(mpesaEnabled.value ? ['mpesa'] : []),
+  'bank_transfer',
+  ...(CARD_ENABLED ? ['card'] : []),
+])
+const METHOD_LABELS = { mpesa: 'Pay with M-Pesa', bank_transfer: PAYBILL_METHOD_LABEL, card: 'Card' }
 
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'bank_transfer' | 'card'
+// The switch loads after the page: move a customer still on the old default to the new one.
+watch(primaryMethod, (now, before) => {
+  if (paymentMethod.value === before) paymentMethod.value = now
+})
 const payOption = ref('deposit') // 'deposit' | 'full'
 const step = ref('form') // form -> confirmed -> paying
 const booking = ref(null)
@@ -502,7 +515,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      `Could not start M-Pesa payment. You can also pay via ${PAYBILL_FALLBACK_TEXT}.`
+      `Could not start M-Pesa payment. You can also pay via ${paybillFallbackText.value}.`
   } finally {
     submitting.value = false
   }
@@ -1037,28 +1050,28 @@ async function declareBankTransfer() {
               </div>
               <p v-if="creditError" class="mt-2 text-sm text-danger">{{ creditError }}</p>
 
-              <!-- Only one live method while card is off - no point offering a switcher with one option. -->
-              <label v-if="CARD_ENABLED" class="mb-2 mt-5 block text-sm font-semibold text-foreground">Payment method</label>
-              <div v-if="CARD_ENABLED" class="inline-flex rounded-lg border border-border bg-surface-2 p-1">
+              <!-- Shown only when there's a real choice (M-Pesa prompts and/or card switched on). -->
+              <label v-if="methodOptions.length > 1" class="mb-2 mt-5 block text-sm font-semibold text-foreground">
+                Payment method
+              </label>
+              <!-- Equal columns, side by side even on a phone; a long label wraps inside its own button. -->
+              <div
+                v-if="methodOptions.length > 1"
+                class="grid gap-1 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid"
+                :class="methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
+              >
                 <button
-                  class="rounded-md px-4 py-1.5 text-sm font-semibold transition"
+                  v-for="method in methodOptions"
+                  :key="method"
+                  class="rounded-md px-2 py-1.5 text-center text-sm font-semibold leading-tight transition sm:px-4"
                   :class="
-                    paymentMethod === primaryMethod
+                    paymentMethod === method
                       ? 'bg-page text-foreground shadow-sm'
                       : 'text-foreground-subtle hover:text-foreground'
                   "
-                  @click="paymentMethod = primaryMethod"
+                  @click="paymentMethod = method"
                 >
-                  {{ MPESA_ENABLED ? 'M-Pesa' : PAYBILL_METHOD_LABEL }}
-                </button>
-                <button
-                  class="rounded-md px-4 py-1.5 text-sm font-semibold transition"
-                  :class="
-                    paymentMethod === 'card' ? 'bg-page text-foreground shadow-sm' : 'text-foreground-subtle hover:text-foreground'
-                  "
-                  @click="paymentMethod = 'card'"
-                >
-                  Card
+                  {{ METHOD_LABELS[method] }}
                 </button>
               </div>
 
@@ -1101,10 +1114,10 @@ async function declareBankTransfer() {
                 <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
                   <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
                   <p class="mt-2">
-                    On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ PAYBILL.bank }}:
+                    On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ paybill.bank }}:
                   </p>
-                  <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ PAYBILL.number }}</span></p>
-                  <p>Account No: <span class="font-semibold text-foreground">{{ PAYBILL.account }}</span></p>
+                  <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ paybill.number }}</span></p>
+                  <p>Account No: <span class="font-semibold text-foreground">{{ paybill.account }}</span></p>
                   <p class="mt-2 text-xs text-foreground-subtle">
                     Use your name and booking #{{ booking?.id }} as the transfer reference, so we can match your
                     payment.
@@ -1128,8 +1141,8 @@ async function declareBankTransfer() {
                   <label class="flex items-start gap-2">
                     <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                     <span
-                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ PAYBILL.number }},
-                      account {{ PAYBILL.account }}.</span
+                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ paybill.number }},
+                      account {{ paybill.account }}.</span
                     >
                   </label>
                 </div>

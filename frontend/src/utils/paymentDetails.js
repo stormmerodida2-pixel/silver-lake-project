@@ -9,10 +9,8 @@ export const PAYBILL = Object.freeze({
   account: '01101465587001',
 })
 
-// Temporary, easily-reversible: flip to true once real M-Pesa production credentials are in
-// place. Nothing about the M-Pesa STK flow itself (push, callback, polling) is removed - it's
-// just not offered to customers while this is false, in favor of paying the Paybill manually.
-export const MPESA_ENABLED = false
+// Whether M-Pesa PIN prompts are offered is no longer a constant here: a superadmin switches
+// them on in Admin > M-Pesa (Daraja), and pages read it through utils/paymentConfig.js.
 
 // No card gateway is wired up yet (see BookingView's submitCardPayment) - while this is false
 // the Card option isn't shown at all, rather than offered and then refused.
@@ -21,5 +19,3 @@ export const CARD_ENABLED = false
 // What the manual Paybill option is called on screen. Most customers pay a Paybill through
 // Lipa na M-Pesa, so "Bank Transfer" alone undersold it.
 export const PAYBILL_METHOD_LABEL = 'M-Pesa Paybill / Bank'
-
-export const PAYBILL_FALLBACK_TEXT = `Paybill ${PAYBILL.number} (Account No. ${PAYBILL.account})`
