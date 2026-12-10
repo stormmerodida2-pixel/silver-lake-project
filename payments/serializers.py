@@ -96,17 +96,23 @@ class PublicBookingPaymentSerializer(serializers.ModelSerializer):
     deposit_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     is_deposit_paid = serializers.BooleanField(read_only=True)
     pending_payments = serializers.SerializerMethodField()
+    payment_destination = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
         fields = [
             'id', 'vehicle_name', 'driver_name', 'driver_cash_enabled', 'customer_name', 'start_date', 'end_date',
             'total_amount', 'amount_paid', 'balance_due', 'deposit_amount', 'is_deposit_paid', 'status',
-            'source', 'pending_payments',
+            'source', 'pending_payments', 'payment_destination',
         ]
 
     def get_driver_name(self, obj):
         return obj.driver.full_name if obj.driver else None
+
+    def get_payment_destination(self, obj):
+        from .pay_accounts import booking_destination
+
+        return booking_destination(obj).as_dict()
 
     def get_driver_cash_enabled(self, obj):
         return obj.driver.cash_payments_enabled if obj.driver else True
@@ -173,6 +179,7 @@ class PublicInvoiceSerializer(serializers.ModelSerializer):
     can_prompt = serializers.SerializerMethodField()
     paybill_number = serializers.SerializerMethodField()
     paybill_account = serializers.SerializerMethodField()
+    payment_destination = serializers.SerializerMethodField()
 
     class Meta:
         model = Invoice
@@ -180,6 +187,7 @@ class PublicInvoiceSerializer(serializers.ModelSerializer):
             'number', 'status', 'created_at', 'due_date', 'note', 'customer_name', 'company_name', 'booking_id',
             'vehicle_name', 'service_type', 'start_date', 'end_date', 'total_amount', 'amount_paid',
             'balance_due', 'phone_masked', 'can_prompt', 'paybill_number', 'paybill_account',
+            'payment_destination',
         ]
 
     def get_company_name(self, obj):
@@ -193,15 +201,21 @@ class PublicInvoiceSerializer(serializers.ModelSerializer):
 
     def get_can_prompt(self, obj):
         from . import mpesa
+        from .pay_accounts import booking_destination
 
-        return mpesa.prompts_configured() and obj.balance_due > 0
+        return mpesa.prompts_configured() and obj.balance_due > 0 and booking_destination(obj.booking).can_prompt
+
+    def get_payment_destination(self, obj):
+        from .pay_accounts import booking_destination
+
+        return booking_destination(obj.booking).as_dict()
 
     def get_paybill_number(self, obj):
-        from . import mpesa
+        from .pay_accounts import booking_destination
 
-        return mpesa.payment_destination()[0]
+        return booking_destination(obj.booking).paybill_number
 
     def get_paybill_account(self, obj):
-        from . import mpesa
+        from .pay_accounts import booking_destination
 
-        return mpesa.payment_destination()[1]
+        return booking_destination(obj.booking).account_number

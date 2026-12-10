@@ -81,6 +81,22 @@ any balance still owed, as a second line of visibility regardless.
 *Code:* `bookings/models.py` (`confirm_if_deposit_met`, `_ensure_driver_payout`),
 `core/serializers.py` (`AdminDriverPayoutSerializer`), `AdminPayoutsView.vue`.
 
+## Paying car owners directly (decided 2026-12-10)
+
+Owners can now be paid directly (see `PLATFORM_OVERVIEW.md` §6): bookings on their cars pay their
+own account, and SilverLake bills its platform fee afterwards. This reverses the earlier rule that
+every payment goes through SilverLake's Paybill, and moves one risk onto the business: **the
+platform fee now has to be collected from owners** rather than kept automatically. Safeguards:
+
+- **Only superadmin-tier accounts can change where money goes** (an org's support staff can only
+  view it), and every change is written to the activity log with the old and new destination.
+- **Prompts never use an owner's own Daraja credentials** - always the platform's keys, so a
+  partner can't point callbacks elsewhere or fake confirmations. The callback still lands on
+  SilverLake, so bookings confirm exactly as before.
+- **A booking's routing is fixed when it's created**, so money is never split between SilverLake
+  and an owner for the same booking.
+- Planned with the fee invoices: overdue owners' cars hidden from the fleet until they pay.
+
 ## What's still open (not fixed, flagging for a decision)
 
 - Broader pre-launch items (real M-Pesa production credentials chief among them) are tracked

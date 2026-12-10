@@ -110,6 +110,12 @@ const baseNavItems = [
     icon: 'M22 12h-4l-3 9L9 3l-3 9H2',
   },
   {
+    to: '/admin/pay-account',
+    label: 'Where You Get Paid',
+    orgOnly: true,
+    icon: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z',
+  },
+  {
     to: '/admin/mpesa-settings',
     label: 'M-Pesa (Daraja)',
     superAdminOnly: true,
@@ -153,6 +159,9 @@ const navItems = computed(() =>
     // is_superuser=True - organization_name is only set for an org-scoped account (see
     // core.models.StaffOrganization / accounts.serializers.UserSerializer.get_organization_name).
     if (item.platformOnly && auth.user?.organization_name) return false
+    // orgOnly: a fleet partner's own pages (their pay account) - platform staff edit those per
+    // partner from the Fleet Partners list instead.
+    if (item.orgOnly && !auth.user?.organization_name) return false
     return true
   }),
 )

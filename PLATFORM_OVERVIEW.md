@@ -259,6 +259,19 @@ business-model pitch for the economics).
 
 ## 6. Payments
 
+- **Who gets paid depends on who owns the car.** A fleet partner or driver-partner can set
+  **Where You Get Paid** (`payments.PayAccount`: their own Paybill, a bank account through the
+  bank's Paybill, a Till, or an M-Pesa number) - from Admin → Where You Get Paid, the driver
+  portal, or a platform admin's **Where paid** button on the Fleet Partners / Drivers lists.
+  Once set, every *new* booking on their cars is created with `Booking.pays_owner_directly`:
+  M-Pesa prompts pay the owner's account straight away (sent with the platform's Daraja keys -
+  Rentipay's routing; a Till uses Buy Goods; a plain phone number can't be prompted, so those
+  customers pay from the M-Pesa menu), the payment pages show the owner's details, cash is the
+  owner's to keep, **no DriverPayout is created**, a refund is the **owner's** to send (marked
+  "Owner refunds" in Admin → Refunds; automatic M-Pesa refunds are refused), and a driver-partner
+  can confirm a bank transfer into their own account. SilverLake bills its platform fee monthly
+  (coming in the fee-invoice PR). The flag never flips mid-booking. SilverLake's own cars, owners
+  without an account, and older bookings keep paying SilverLake as below.
 - **M-Pesa STK Push** (Paybill) is the primary payment rail — a customer gets a prompt
   on their phone and pays directly into the till.
 - **Cash and card payments** go through a two-step **declare → confirm** flow, not a single

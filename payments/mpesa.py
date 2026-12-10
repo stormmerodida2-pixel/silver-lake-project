@@ -158,13 +158,26 @@ def get_access_token(cfg=None):
     return response.json()['access_token']
 
 
-def initiate_stk_push(phone_number, amount, account_reference, transaction_desc, cfg=None):
+def initiate_stk_push(phone_number, amount, account_reference, transaction_desc, cfg=None, destination=None):
+    """`destination` (payments.pay_accounts.Destination) sends the money to a car owner's own
+    Paybill, bank account or Till instead of SilverLake's - still sent with the platform's keys,
+    the Rentipay routing. Without it, SilverLake's own account (cfg) is paid."""
     cfg = cfg or active_config()
     timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
     password = base64.b64encode(f'{cfg.shortcode}{cfg.passkey}{timestamp}'.encode()).decode()
 
+    transaction_type = 'CustomerPayBillOnline'
     party_b = cfg.shortcode
-    if cfg.pay_to_bank:
+    if destination is not None:
+        if destination.kind == 'till':
+            transaction_type = 'CustomerBuyGoodsOnline'
+            party_b = destination.till_number
+        elif destination.kind in ('paybill', 'bank'):
+            party_b = destination.paybill_number
+            account_reference = destination.account_number or account_reference
+        else:
+            raise ValueError("An M-Pesa phone number can't receive a payment prompt.")
+    elif cfg.pay_to_bank:
         # Straight to the bank account: the bank's Paybill as the recipient, the account number
         # as the reference (that's what the bank credits it by). Payments are matched back to
         # the booking by CheckoutRequestID in the callback, never by this reference.
@@ -175,7 +188,7 @@ def initiate_stk_push(phone_number, amount, account_reference, transaction_desc,
         'BusinessShortCode': cfg.shortcode,
         'Password': password,
         'Timestamp': timestamp,
-        'TransactionType': 'CustomerPayBillOnline',
+        'TransactionType': transaction_type,
         'Amount': int(amount),
         'PartyA': phone_number,
         'PartyB': party_b,

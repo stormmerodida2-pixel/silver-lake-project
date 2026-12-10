@@ -223,17 +223,29 @@ class AdminRefundSerializer(serializers.ModelSerializer):
     # this is purely for UI, not a security boundary.
     recipient_phone_number = serializers.CharField(source='booking.customer_phone', read_only=True)
     reference_reused = serializers.SerializerMethodField()
+    # The booking paid the car's owner directly, so the owner sends this refund (see
+    # payments.services.initiate_refund_disbursement) - the UI hides "Disburse via M-Pesa".
+    owed_by_owner = serializers.BooleanField(read_only=True)
+    owner_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Refund
         fields = [
             'id', 'booking_id', 'customer_name', 'amount', 'status',
             'reference', 'reference_reused', 'notes', 'issued_at', 'created_at',
-            'recipient_phone_number', 'b2c_conversation_id', 'b2c_failed_at',
+            'recipient_phone_number', 'b2c_conversation_id', 'b2c_failed_at', 'owed_by_owner', 'owner_name',
         ]
         read_only_fields = [
             'amount', 'status', 'issued_at', 'created_at', 'b2c_conversation_id', 'b2c_failed_at',
         ]
+
+    def get_owner_name(self, obj):
+        if not obj.owed_by_owner:
+            return None
+        from payments.pay_accounts import owner_of
+
+        _, owner = owner_of(obj.booking.vehicle)
+        return getattr(owner, 'name', None) or getattr(owner, 'full_name', None)
 
     def get_reference_reused(self, obj):
         # Same soft, staff-facing flag as DriverPayout's own (see

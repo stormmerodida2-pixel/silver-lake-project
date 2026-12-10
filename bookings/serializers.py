@@ -38,6 +38,7 @@ class ProtectionPlanSerializer(serializers.ModelSerializer):
 class BookingSerializer(serializers.ModelSerializer):
     amount_paid = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     balance_due = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
+    payment_destination = serializers.SerializerMethodField()
     deposit_amount = serializers.DecimalField(max_digits=10, decimal_places=2, read_only=True)
     is_deposit_paid = serializers.BooleanField(read_only=True)
     needs_attention = serializers.BooleanField(read_only=True)
@@ -84,7 +85,7 @@ class BookingSerializer(serializers.ModelSerializer):
             'is_acknowledgment_overdue', 'pending_payments',
             'pending_cash_deposits', 'last_balance_reminder_at',
             'corporate_account', 'corporate_account_name', 'corporate_account_reference',
-            'trip_milestone_number', 'customer_token',
+            'trip_milestone_number', 'customer_token', 'pays_owner_directly', 'payment_destination',
         ]
         read_only_fields = [
             'status', 'source', 'total_amount', 'discount_amount', 'loyalty_discount_amount', 'created_at',
@@ -94,6 +95,13 @@ class BookingSerializer(serializers.ModelSerializer):
 
     def get_vehicle_name(self, obj):
         return obj.vehicle.name if obj.vehicle else '—'
+
+    def get_payment_destination(self, obj):
+        # Where this booking's money goes - the car owner's own account when it pays them
+        # directly, otherwise SilverLake's (see payments.pay_accounts).
+        from payments.pay_accounts import booking_destination
+
+        return booking_destination(obj).as_dict() if obj.vehicle_id else None
 
     def get_driver_name(self, obj):
         return obj.driver.full_name if obj.driver else None
@@ -127,6 +135,8 @@ class BookingSerializer(serializers.ModelSerializer):
         # Confirmed cash payments the assigned driver has collected but not yet deposited to the
         # company Paybill - surfaced so the Driver Portal can prompt for the deposit, and so a
         # payout can't quietly get verified while one of these is still outstanding.
+        if obj.pays_owner_directly:
+            return []  # the cash is the car owner's - nothing to deposit with SilverLake
         payments = obj.payments.filter(
             method=PaymentMethod.CASH, status=PaymentStatus.SUCCESSFUL, cash_deposit__isnull=True,
         )

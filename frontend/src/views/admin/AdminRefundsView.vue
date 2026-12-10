@@ -157,8 +157,15 @@ onMounted(load)
                   >
                     Mark Issued
                   </button>
+                  <span
+                    v-if="refund.owed_by_owner"
+                    class="text-xs text-foreground-muted"
+                    :title="'This booking paid the car owner directly, so the owner sends the refund.'"
+                  >
+                    Owner refunds ({{ refund.owner_name || 'car owner' }})
+                  </span>
                   <button
-                    v-if="refund.recipient_phone_number && !isB2cPending(refund)"
+                    v-if="refund.recipient_phone_number && !isB2cPending(refund) && !refund.owed_by_owner"
                     :disabled="busyId === refund.id"
                     class="rounded-md border border-brand-blue-500 px-2 py-1 text-xs font-semibold text-brand-blue-400 hover:bg-brand-blue-500 hover:text-foreground disabled:opacity-50"
                     @click="disburseRefund(refund)"

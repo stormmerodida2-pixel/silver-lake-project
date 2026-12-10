@@ -3,19 +3,29 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
+import PaymentDetails from '../components/PaymentDetails.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
+import { describeDestination, manualMethodLabel, platformDestination } from '../utils/paymentDestination'
 
 const route = useRoute()
 
 // M-Pesa prompts follow the Admin > M-Pesa (Daraja) switch (utils/paymentConfig.js), shared with
 // BookingView; the manual Paybill option is always offered alongside.
-const { mpesaEnabled, paybill, paybillFallbackText } = usePaymentConfig()
-const primaryMethod = computed(() => (mpesaEnabled.value ? 'mpesa' : 'bank_transfer'))
-const METHOD_LABELS = { mpesa: 'Pay with M-Pesa', bank_transfer: PAYBILL_METHOD_LABEL, cash: 'Cash' }
-
+const { mpesaEnabled, paybill } = usePaymentConfig()
 const booking = ref(null)
+// The car owner's own account when this booking pays them directly (payments/pay_accounts.py),
+// otherwise SilverLake's. A phone-number owner can't be prompted.
+const destination = computed(() => booking.value?.payment_destination || platformDestination(paybill.value))
+const promptsAvailable = computed(() => mpesaEnabled.value && destination.value.can_prompt)
+const primaryMethod = computed(() => (promptsAvailable.value ? 'mpesa' : 'bank_transfer'))
+const METHOD_LABELS = computed(() => ({
+  mpesa: 'Pay with M-Pesa',
+  bank_transfer: manualMethodLabel(destination.value, PAYBILL_METHOD_LABEL),
+  cash: 'Cash',
+}))
+
 const loading = ref(true)
 const loadError = ref('')
 
@@ -28,7 +38,7 @@ watch(primaryMethod, (now, before) => {
 })
 // Cash only when a driver is assigned who's allowed to take it.
 const methodOptions = computed(() => [
-  ...(mpesaEnabled.value ? ['mpesa'] : []),
+  ...(promptsAvailable.value ? ['mpesa'] : []),
   'bank_transfer',
   ...(booking.value?.driver_name && booking.value?.driver_cash_enabled ? ['cash'] : []),
 ])
@@ -137,7 +147,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      `Could not start M-Pesa payment. You can also pay via ${paybillFallbackText.value}.`
+      `Could not start M-Pesa payment. You can also pay via ${describeDestination(destination.value).short}.`
   } finally {
     submitting.value = false
   }
@@ -418,12 +428,7 @@ onMounted(loadBooking)
 
           <template v-else-if="paymentMethod === 'bank_transfer'">
             <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
-              <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
-              <p class="mt-2">
-                On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ paybill.bank }}:
-              </p>
-              <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ paybill.number }}</span></p>
-              <p>Account No: <span class="font-semibold text-foreground">{{ paybill.account }}</span></p>
+              <PaymentDetails :destination="destination" />
               <p class="mt-2 text-xs text-foreground-subtle">
                 Use your name and booking #{{ booking.id }} as the transfer reference, so we can match your payment.
               </p>
@@ -446,8 +451,8 @@ onMounted(loadBooking)
               <label class="flex items-start gap-2">
                 <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                 <span>
-                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ paybill.number }}, account
-                  {{ paybill.account }}.
+                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to
+                  {{ describeDestination(destination).short }}.
                 </span>
               </label>
             </div>

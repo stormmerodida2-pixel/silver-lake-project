@@ -2666,3 +2666,213 @@ class PaymentConfigTests(APITestCase):
         data = self.client.get('/api/payment-config/').data
         self.assertTrue(data['mpesa_prompts'])
         self.assertNotIn('600999', str(data))  # nothing about the keys leaks
+
+
+class OwnerDirectPaymentTests(APITestCase):
+    """Bookings on a car whose owner (driver-partner or FleetPartner) has set a pay account pay
+    that owner directly - prompts, manual details, cash - with no SilverLake payout, and refunds
+    owed by the owner. Everything else keeps paying SilverLake."""
+
+    def setUp(self):
+        from .models import PayAccount
+
+        self.driver_user = User.objects.create_user(username='owner-driver@example.com', password='pass12345!')
+        self.driver = Driver.objects.create(user=self.driver_user, full_name='Owner Driver', is_active=True)
+        self.vehicle = make_vehicle(driver=self.driver, price_per_day=Decimal('1000'))  # driver-owned
+        self.account = PayAccount.objects.create(
+            driver=self.driver, kind='bank', paybill_number='247247', account_number='0123456789',
+            bank_name='Equity', account_name='Owner Driver',
+        )
+        self.customer = User.objects.create_user(username='direct-client@example.com', password='pass12345!')
+
+    def _booking(self, vehicle=None, **kwargs):
+        return make_booking(self.customer, vehicle or self.vehicle, driver=self.driver, status=BookingStatus.PENDING, **kwargs)
+
+    def test_new_bookings_pay_the_owner_when_they_have_an_account(self):
+        self.assertTrue(self._booking().pays_owner_directly)
+
+    def test_no_account_or_company_car_keeps_paying_silverlake(self):
+        from .pay_accounts import booking_destination
+
+        self.account.delete()
+        booking = self._booking()
+        self.assertFalse(booking.pays_owner_directly)
+        self.assertFalse(booking_destination(booking).to_owner)
+        company_car = make_vehicle(driver=self.driver, is_company_owned=True)
+        self.assertFalse(make_booking(self.customer, company_car, driver=self.driver).pays_owner_directly)
+
+    def test_the_flag_never_flips_mid_booking(self):
+        booking = self._booking()
+        self.account.delete()
+        booking.save()
+        booking.refresh_from_db()
+        self.assertTrue(booking.pays_owner_directly)
+
+    def test_fleet_partner_cars_pay_the_partner(self):
+        from .models import PayAccount
+        from .pay_accounts import booking_destination
+
+        partner = FleetPartner.objects.create(name='Lakeside Fleet', platform_fee_percent=Decimal('10'))
+        PayAccount.objects.create(organization=partner, kind='till', till_number='5551234', account_name='Lakeside')
+        car = make_vehicle(owner=partner, is_company_owned=False)
+        booking = make_booking(self.customer, car)
+        self.assertTrue(booking.pays_owner_directly)
+        destination = booking_destination(booking)
+        self.assertEqual((destination.kind, destination.till_number, destination.owner_name), ('till', '5551234', 'Lakeside Fleet'))
+
+    @patch('payments.services.mpesa.initiate_stk_push', return_value={'CheckoutRequestID': 'ws_owner'})
+    def test_prompt_goes_to_the_owners_account(self, mock_stk):
+        booking = self._booking()
+        initiate_stk_push_payment(booking, '254712345678', booking.deposit_amount)
+        destination = mock_stk.call_args.kwargs['destination']
+        self.assertTrue(destination.to_owner)
+        self.assertEqual((destination.paybill_number, destination.account_number), ('247247', '0123456789'))
+
+    @patch('payments.services.mpesa.initiate_stk_push', return_value={'CheckoutRequestID': 'ws_platform'})
+    def test_silverlake_bookings_send_no_destination(self, mock_stk):
+        self.account.delete()
+        booking = self._booking()
+        initiate_stk_push_payment(booking, '254712345678', booking.deposit_amount)
+        self.assertIsNone(mock_stk.call_args.kwargs['destination'])
+
+    def test_phone_number_owners_cannot_be_prompted(self):
+        self.account.kind, self.account.phone_number, self.account.paybill_number = 'phone', '254722111222', ''
+        self.account.save()
+        booking = self._booking()
+        with self.assertRaises(PaymentValidationError) as ctx:
+            initiate_stk_push_payment(booking, '254712345678', booking.deposit_amount)
+        self.assertIn('Send Money to 254722111222', str(ctx.exception))
+
+    def test_till_prompts_use_buy_goods(self):
+        from . import mpesa
+        from .pay_accounts import Destination
+
+        values = {'MPESA_SHORTCODE': '600999', 'MPESA_PASSKEY': 'k', 'MPESA_CALLBACK_URL': 'https://x.example/cb',
+                  'MPESA_CALLBACK_SECRET': 's', 'MPESA_PAY_TO_BANK': True}
+
+        def fake_config(name, default=None, cast=None):
+            value = values.get(name, default)
+            return cast(value) if cast and value is not None else value
+
+        with patch('payments.mpesa.config', side_effect=fake_config), \
+                patch('payments.mpesa.get_access_token', return_value='t'), \
+                patch('payments.mpesa.requests.post') as mock_post:
+            mock_post.return_value.json.return_value = {'CheckoutRequestID': 'ws'}
+            mpesa.initiate_stk_push('254712345678', 100, 'SILVERLAKE-1', 'Booking 1',
+                                    destination=Destination(kind='till', till_number='5551234', to_owner=True))
+        payload = mock_post.call_args.kwargs['json']
+        self.assertEqual(payload['TransactionType'], 'CustomerBuyGoodsOnline')
+        self.assertEqual(payload['PartyB'], '5551234')
+        self.assertEqual(payload['BusinessShortCode'], '600999')  # sent with the platform's keys
+
+    def test_no_silverlake_payout_when_the_owner_was_paid(self):
+        booking = self._booking()
+        Payment.objects.create(booking=booking, method=PaymentMethod.MPESA, amount=booking.total_amount,
+                               status=PaymentStatus.SUCCESSFUL)
+        booking._ensure_driver_payout()
+        self.assertFalse(DriverPayout.objects.filter(booking=booking).exists())
+
+    def test_refund_is_the_owners_to_send(self):
+        booking = self._booking()
+        refund = Refund.objects.create(booking=booking, amount=Decimal('500'))
+        self.assertTrue(refund.owed_by_owner)
+        with self.assertRaises(PaymentValidationError):
+            initiate_refund_disbursement(refund)
+
+    def test_owner_cash_is_never_owed_to_the_silverlake_paybill(self):
+        from bookings.serializers import BookingSerializer
+
+        from .services import log_cash_deposit
+
+        booking = self._booking()
+        cash = Payment.objects.create(booking=booking, method=PaymentMethod.CASH, amount=booking.deposit_amount,
+                                      status=PaymentStatus.SUCCESSFUL, recorded_by_driver=self.driver)
+        self.assertFalse(booking.has_undeposited_cash)
+        self.assertEqual(BookingSerializer(booking).data['pending_cash_deposits'], [])
+        with self.assertRaises(PaymentValidationError):
+            log_cash_deposit(cash, cash.amount, 'QGH7ABCDEF', self.driver)
+
+    def test_owner_driver_can_confirm_a_bank_transfer_to_their_own_account(self):
+        booking = self._booking()
+        transfer = Payment.objects.create(booking=booking, method=PaymentMethod.BANK_TRANSFER,
+                                          amount=booking.deposit_amount, note='QGH7ABCDEF')
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.post(f'/api/driver/payments/{transfer.pk}/confirm/')
+        self.assertEqual(response.status_code, 200, response.data)
+        transfer.refresh_from_db()
+        self.assertEqual(transfer.status, PaymentStatus.SUCCESSFUL)
+
+    def test_drivers_still_cannot_confirm_transfers_to_silverlake(self):
+        self.account.delete()
+        booking = self._booking()
+        transfer = Payment.objects.create(booking=booking, method=PaymentMethod.BANK_TRANSFER,
+                                          amount=booking.deposit_amount, note='QGH7ABCDEF')
+        self.client.force_authenticate(self.driver_user)
+        self.assertEqual(self.client.post(f'/api/driver/payments/{transfer.pk}/confirm/').status_code, 400)
+
+    def test_pay_page_shows_the_owners_details(self):
+        booking = self._booking()
+        data = self.client.get(f'/api/pay/{booking.customer_token}/').data['payment_destination']
+        self.assertEqual((data['paybill_number'], data['account_number'], data['owner_name']),
+                         ('247247', '0123456789', 'Owner Driver'))
+        self.assertTrue(data['to_owner'])
+
+
+class PayAccountApiTests(APITestCase):
+    """Who can see and change where an owner gets paid."""
+
+    def setUp(self):
+        self.partner = FleetPartner.objects.create(name='Acme Fleet', platform_fee_percent=Decimal('10'))
+        self.org_admin = User.objects.create_superuser(username='acme-admin@example.com', password='x')
+        StaffOrganization.objects.create(user=self.org_admin, organization=self.partner)
+        self.org_staff = User.objects.create_user(username='acme-staff@example.com', password='x', is_staff=True)
+        StaffOrganization.objects.create(user=self.org_staff, organization=self.partner)
+        self.platform = User.objects.create_superuser(username='platform-admin@example.com', password='x')
+        driver_user = User.objects.create_user(username='payacct-driver@example.com', password='x')
+        self.driver = Driver.objects.create(user=driver_user, full_name='Pay Driver', is_active=True)
+        self.driver_user = driver_user
+
+    BANK = {'kind': 'bank', 'paybill_number': '400200', 'account_number': '0110 1234 5678', 'bank_name': 'Co-op'}
+
+    def test_org_admin_sets_their_own_organisations_account(self):
+        from core.models import AuditLog
+
+        self.client.force_authenticate(self.org_admin)
+        response = self.client.put('/api/admin/pay-account/', self.BANK, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['owner_name'], 'Acme Fleet')
+        self.assertEqual(response.data['account_number'], '011012345678')
+        self.assertTrue(AuditLog.objects.filter(action='pay_account.update').exists())
+
+    def test_org_support_staff_can_view_but_not_change(self):
+        self.client.force_authenticate(self.org_staff)
+        self.assertEqual(self.client.get('/api/admin/pay-account/').status_code, 200)
+        self.assertEqual(self.client.put('/api/admin/pay-account/', self.BANK, format='json').status_code, 403)
+
+    def test_org_admin_cannot_reach_another_owner(self):
+        other = FleetPartner.objects.create(name='Other Fleet', platform_fee_percent=Decimal('10'))
+        self.client.force_authenticate(self.org_admin)
+        response = self.client.put(f'/api/admin/pay-account/?organization={other.pk}', self.BANK, format='json')
+        self.assertEqual(response.data['owner_name'], 'Acme Fleet')  # always their own, never `other`
+
+    def test_platform_admin_sets_a_drivers_account(self):
+        self.client.force_authenticate(self.platform)
+        response = self.client.put(f'/api/admin/pay-account/?driver={self.driver.pk}',
+                                   {'kind': 'till', 'till_number': '5551234'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['owner_name'], 'Pay Driver')
+
+    def test_driver_sets_their_own_from_the_portal(self):
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.put('/api/driver/pay-account/', {'kind': 'phone', 'phone_number': '0722 111 222'},
+                                   format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['phone_number'], '254722111222')
+        self.assertFalse(response.data['can_prompt'])
+
+    def test_bad_details_are_refused(self):
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.put('/api/driver/pay-account/', {'kind': 'bank', 'paybill_number': '12'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('paybill_number', response.data)
+        self.assertIn('account_number', response.data)

@@ -5,6 +5,7 @@ import { useRoute } from 'vue-router'
 import apiClient from '../api/client'
 import AddressAutocomplete from '../components/AddressAutocomplete.vue'
 import AvailabilityCalendar from '../components/AvailabilityCalendar.vue'
+import PaymentDetails from '../components/PaymentDetails.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import VehiclePhotoPlaceholder from '../components/VehiclePhotoPlaceholder.vue'
 import { useAuthStore } from '../stores/auth'
@@ -12,6 +13,7 @@ import { useCatalogStore } from '../stores/catalog'
 import { trackEvent } from '../utils/analytics'
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { CARD_ENABLED, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
+import { describeDestination, manualMethodLabel, platformDestination } from '../utils/paymentDestination'
 import { showToast } from '../utils/dialogs'
 import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
 
@@ -72,14 +74,23 @@ const idDocument = ref(null)
 
 // M-Pesa prompts follow the Admin > M-Pesa (Daraja) switch (utils/paymentConfig.js); the manual
 // Paybill option is always offered alongside, so a failed prompt never leaves the customer stuck.
-const { mpesaEnabled, paybill, paybillFallbackText } = usePaymentConfig()
-const primaryMethod = computed(() => (mpesaEnabled.value ? 'mpesa' : 'bank_transfer'))
+const { mpesaEnabled, paybill } = usePaymentConfig()
+const booking = ref(null)
+// Where this booking's money goes - the car owner's own account when it pays them directly
+// (see payments/pay_accounts.py), otherwise SilverLake's. A phone-number owner can't be prompted.
+const destination = computed(() => booking.value?.payment_destination || platformDestination(paybill.value))
+const promptsAvailable = computed(() => mpesaEnabled.value && destination.value.can_prompt)
+const primaryMethod = computed(() => (promptsAvailable.value ? 'mpesa' : 'bank_transfer'))
 const methodOptions = computed(() => [
-  ...(mpesaEnabled.value ? ['mpesa'] : []),
+  ...(promptsAvailable.value ? ['mpesa'] : []),
   'bank_transfer',
   ...(CARD_ENABLED ? ['card'] : []),
 ])
-const METHOD_LABELS = { mpesa: 'Pay with M-Pesa', bank_transfer: PAYBILL_METHOD_LABEL, card: 'Card' }
+const METHOD_LABELS = computed(() => ({
+  mpesa: 'Pay with M-Pesa',
+  bank_transfer: manualMethodLabel(destination.value, PAYBILL_METHOD_LABEL),
+  card: 'Card',
+}))
 
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'bank_transfer' | 'card'
 // The switch loads after the page: move a customer still on the old default to the new one.
@@ -88,7 +99,6 @@ watch(primaryMethod, (now, before) => {
 })
 const payOption = ref('deposit') // 'deposit' | 'full'
 const step = ref('form') // form -> confirmed -> paying
-const booking = ref(null)
 const submitting = ref(false)
 const error = ref('')
 
@@ -515,7 +525,7 @@ async function payWithMpesa() {
   } catch (err) {
     error.value =
       err.response?.data?.detail ||
-      `Could not start M-Pesa payment. You can also pay via ${paybillFallbackText.value}.`
+      `Could not start M-Pesa payment. You can also pay via ${describeDestination(destination.value).short}.`
   } finally {
     submitting.value = false
   }
@@ -1112,12 +1122,7 @@ async function declareBankTransfer() {
 
               <div v-else-if="paymentMethod === 'bank_transfer'" class="mt-5 space-y-3">
                 <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
-                  <p class="font-semibold text-foreground">Pay via {{ PAYBILL_METHOD_LABEL }}</p>
-                  <p class="mt-2">
-                    On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill, or transfer from your bank to {{ paybill.bank }}:
-                  </p>
-                  <p class="mt-2">Paybill <span class="font-semibold text-foreground">{{ paybill.number }}</span></p>
-                  <p>Account No: <span class="font-semibold text-foreground">{{ paybill.account }}</span></p>
+                  <PaymentDetails :destination="destination" />
                   <p class="mt-2 text-xs text-foreground-subtle">
                     Use your name and booking #{{ booking?.id }} as the transfer reference, so we can match your
                     payment.
@@ -1141,8 +1146,8 @@ async function declareBankTransfer() {
                   <label class="flex items-start gap-2">
                     <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
                     <span
-                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to Paybill {{ paybill.number }},
-                      account {{ paybill.account }}.</span
+                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to
+                      {{ describeDestination(destination).short }}.</span
                     >
                   </label>
                 </div>

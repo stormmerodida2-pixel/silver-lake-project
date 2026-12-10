@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import apiClient from '../../api/client'
 import { confirmDialog } from '../../utils/dialogs'
+import PayAccountModal from '../../components/admin/PayAccountModal.vue'
 import PhoneInput from '../../components/PhoneInput.vue'
 import { useAdminList } from '../../composables/useAdminList'
 import { useAuthStore } from '../../stores/auth'
@@ -43,6 +44,16 @@ const {
 } = useAdminList('/admin/vehicle-submissions/')
 
 const busyId = ref(null)
+
+// Where this owner gets paid (payments.PayAccount) - edited by a platform admin on their behalf.
+const payAccountEndpoint = ref('')
+const payAccountTitle = ref('')
+const showPayAccount = ref(false)
+function openPayAccount(driver) {
+  payAccountEndpoint.value = `/admin/pay-account/?driver=${driver.id}`
+  payAccountTitle.value = driver.full_name
+  showPayAccount.value = true
+}
 const loading = computed(() => driversLoading.value || applicationsLoading.value || submissionsLoading.value)
 const error = computed(() => driversError.value || applicationsError.value || submissionsError.value)
 
@@ -523,6 +534,13 @@ onMounted(() => {
                 </td>
                 <td class="space-x-2 whitespace-nowrap px-4 py-3">
                   <button
+                    v-if="auth.user?.is_superuser && !auth.user?.organization_name"
+                    class="rounded-md border border-border px-2 py-1 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:text-accent"
+                    @click="openPayAccount(driver)"
+                  >
+                    Where paid
+                  </button>
+                  <button
                     v-if="auth.user?.is_superuser"
                     :disabled="busyId === driver.id"
                     class="rounded-md border border-border px-2 py-1 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:text-accent disabled:opacity-50"
@@ -857,6 +875,7 @@ onMounted(() => {
         </div>
       </Transition>
     </Teleport>
+    <PayAccountModal v-model="showPayAccount" :endpoint="payAccountEndpoint" :title="payAccountTitle" />
   </div>
 </template>
 
