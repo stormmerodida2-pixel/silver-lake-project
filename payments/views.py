@@ -522,8 +522,15 @@ def mpesa_callback(request, secret):
     CheckoutRequestID they're keyed on is also returned to the customer's own browser when the
     STK push is initiated, so without this secret anyone could forge a "payment succeeded"
     callback for a booking they never actually paid for."""
-    expected_secret = config('MPESA_CALLBACK_SECRET', default='')
-    if not expected_secret or not hmac.compare_digest(secret, expected_secret):
+    # The env secret, plus the one generated for keys saved in Admin > M-Pesa (Daraja) - see
+    # payments.mpesa.active_config. Either is genuine; anything else is refused.
+    from .models import MpesaSettings
+
+    expected_secrets = [config('MPESA_CALLBACK_SECRET', default='')]
+    saved = MpesaSettings.current()
+    if saved is not None:
+        expected_secrets.append(saved.callback_secret)
+    if not any(expected and hmac.compare_digest(secret, expected) for expected in expected_secrets):
         return Response(status=status.HTTP_404_NOT_FOUND)
 
     body = request.data.get('Body', {}).get('stkCallback', {})

@@ -1,6 +1,7 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from .daraja_views import AdminMpesaSettingsView, AdminMpesaTestConnectionView, AdminMpesaTestPromptView
 from .invoice_views import (
     AdminInvoiceViewSet,
     public_invoice_detail,
@@ -44,6 +45,12 @@ urlpatterns = router.urls + [
     ),
     path('pay/<uuid:token>/payments/<int:payment_id>/', token_payment_status, name='token-payment-status'),
     path('pay/<uuid:token>/payments/<int:payment_id>/dispute/', token_dispute_payment, name='token-dispute-payment'),
+    path('admin/mpesa-settings/', AdminMpesaSettingsView.as_view(), name='admin-mpesa-settings'),
+    path(
+        'admin/mpesa-settings/test-connection/', AdminMpesaTestConnectionView.as_view(),
+        name='admin-mpesa-test-connection',
+    ),
+    path('admin/mpesa-settings/test-prompt/', AdminMpesaTestPromptView.as_view(), name='admin-mpesa-test-prompt'),
     path('invoices/<uuid:token>/', public_invoice_detail, name='public-invoice-detail'),
     path('invoices/<uuid:token>/pay/', public_invoice_pay, name='public-invoice-pay'),
     path('invoices/<uuid:token>/pdf/', public_invoice_pdf, name='public-invoice-pdf'),

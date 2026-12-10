@@ -146,6 +146,12 @@ FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 COMPANY_PAYBILL_NUMBER = '400200'
 COMPANY_PAYBILL_ACCOUNT = '01101465587001'
 
+# Encrypts secrets stored in the database (the Daraja keys entered in Admin > M-Pesa). Optional:
+# derived from SECRET_KEY when unset, but set it in production so rotating SECRET_KEY doesn't make
+# saved credentials unreadable. Generate with:
+#   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+FIELD_ENCRYPTION_KEY = config('FIELD_ENCRYPTION_KEY', default='')
+
 # Web Push (browser notifications) - reaches someone who isn't actively looking at the app or
 # its email/SMS. Unlike the other optional integrations in this file, this needs no third-party
 # account: a VAPID keypair is just a self-generated ECDSA key, safe to leave unset (push is

@@ -301,6 +301,12 @@ const routes = [
         meta: { title: 'System Health | SilverLake Car Rentals', pageTitle: 'System Health' },
       },
       {
+        path: 'mpesa-settings',
+        name: 'admin-mpesa-settings',
+        component: () => import('../views/admin/AdminMpesaSettingsView.vue'),
+        meta: { title: 'M-Pesa (Daraja) | SilverLake Car Rentals', pageTitle: 'M-Pesa (Daraja)' },
+      },
+      {
         path: 'referral-settings',
         name: 'admin-referral-settings',
         component: () => import('../views/admin/AdminReferralSettingsView.vue'),

@@ -6,6 +6,7 @@ Pillow
 nh3
 python-decouple
 requests
+cryptography
 xhtml2pdf
 pywebpush
 

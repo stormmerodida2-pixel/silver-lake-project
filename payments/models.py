@@ -8,6 +8,8 @@ from django.utils import timezone
 from bookings.models import Booking
 from drivers.models import Driver
 
+from .fields import EncryptedTextField
+
 
 class PaymentMethod(models.TextChoices):
     MPESA = 'mpesa', 'M-Pesa'
@@ -91,6 +93,91 @@ class Payment(models.Model):
 
     def __str__(self):
         return f'{self.get_method_display()} - {self.amount} ({self.status})'
+
+
+def _new_callback_secret():
+    import secrets
+
+    return secrets.token_urlsafe(24)
+
+
+class MpesaSettings(models.Model):
+    """The company's Safaricom Daraja connection, entered by a platform superadmin in Admin >
+    M-Pesa (Daraja) instead of server environment variables - one row (pk=1), like Rentipay's
+    PlatformDarajaConfig. Once complete it takes over from the MPESA_* env vars (see
+    payments.mpesa.active_config). Secrets are encrypted at rest and never sent back to the browser.
+
+    Where the money goes is separate from whose keys send the prompt: with pay_to_bank on, prompts
+    pay straight into `paybill_number`/`account_number` (a bank's Paybill and the account there),
+    whatever shortcode the keys belong to - Rentipay's bank routing."""
+
+    class Environment(models.TextChoices):
+        SANDBOX = 'sandbox', 'Sandbox (testing)'
+        PRODUCTION = 'production', 'Production (live money)'
+
+    environment = models.CharField(max_length=10, choices=Environment.choices, default=Environment.SANDBOX)
+    shortcode = models.CharField(
+        'business short code', max_length=20, blank=True,
+        help_text='The Paybill/Till your Daraja app is approved for - it sends the prompts.',
+    )
+    consumer_key = EncryptedTextField(blank=True)
+    consumer_secret = EncryptedTextField(blank=True)
+    passkey = EncryptedTextField(blank=True, help_text='Lipa na M-Pesa Online passkey issued by Safaricom.')
+    callback_url = models.URLField(
+        blank=True, help_text="Public HTTPS address of this site's /api/payments/mpesa/callback/ endpoint.",
+    )
+    # Appended to callback_url so a forged "payment succeeded" request can't be posted without it -
+    # Safaricom doesn't sign callbacks. Generated here; nobody needs to type it.
+    callback_secret = models.CharField(max_length=64, default=_new_callback_secret, editable=False)
+    pay_to_bank = models.BooleanField(
+        default=True, help_text='Pay straight into the bank account below instead of into the short code.',
+    )
+    paybill_number = models.CharField(max_length=20, blank=True, help_text="The bank's Paybill, e.g. 400200.")
+    account_number = models.CharField(max_length=30, blank=True, help_text='Your account number at that bank.')
+    is_enabled = models.BooleanField(
+        default=False, help_text='Offer M-Pesa prompts to clients. Test the connection before turning this on.',
+    )
+    last_tested_at = models.DateTimeField(null=True, blank=True)
+    last_test_ok = models.BooleanField(default=False)
+    last_error = models.CharField(max_length=255, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'M-Pesa (Daraja) settings'
+        verbose_name_plural = 'M-Pesa (Daraja) settings'
+
+    def __str__(self):
+        return f'M-Pesa Daraja ({self.get_environment_display()})'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(
+            pk=1, defaults={
+                'paybill_number': settings.COMPANY_PAYBILL_NUMBER,
+                'account_number': settings.COMPANY_PAYBILL_ACCOUNT,
+            },
+        )
+        return obj
+
+    @classmethod
+    def current(cls):
+        """The saved row, or None - never creates one (safe on every payment request)."""
+        return cls.objects.filter(pk=1).first()
+
+    def has_keys(self):
+        return all([self.shortcode, self.consumer_key, self.consumer_secret, self.passkey])
+
+    def is_complete(self):
+        return self.has_keys() and bool(self.callback_url) and (
+            not self.pay_to_bank or bool(self.paybill_number and self.account_number)
+        )
 
 
 # How long an invoice's private link keeps opening after it was made - long enough for a

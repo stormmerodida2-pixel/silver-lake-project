@@ -197,11 +197,11 @@ class PublicInvoiceSerializer(serializers.ModelSerializer):
         return mpesa.prompts_configured() and obj.balance_due > 0
 
     def get_paybill_number(self, obj):
-        from django.conf import settings
+        from . import mpesa
 
-        return settings.COMPANY_PAYBILL_NUMBER
+        return mpesa.payment_destination()[0]
 
     def get_paybill_account(self, obj):
-        from django.conf import settings
+        from . import mpesa
 
-        return settings.COMPANY_PAYBILL_ACCOUNT
+        return mpesa.payment_destination()[1]
