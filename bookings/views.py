@@ -394,10 +394,16 @@ class DriverConfirmPaymentView(APIView):
         payment = get_object_or_404(Payment, pk=payment_id, booking__driver=driver)
 
         if payment.method == PaymentMethod.BANK_TRANSFER:
-            return Response(
-                {'detail': 'A bank transfer can only be confirmed by staff, not the driver.'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+            # Except on a booking that paid the car's owner directly where this driver IS that
+            # owner: the money landed in their own account, so they're the one who can see it.
+            from payments.pay_accounts import owner_of
+
+            owns_it = payment.booking.pays_owner_directly and owner_of(payment.booking.vehicle) == ('driver', driver)
+            if not owns_it:
+                return Response(
+                    {'detail': 'A bank transfer can only be confirmed by staff, not the driver.'},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
 
         try:
             confirm_offline_payment(payment)

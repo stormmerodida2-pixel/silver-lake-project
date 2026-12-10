@@ -7,6 +7,7 @@ from django.utils import timezone
 
 from bookings.models import Booking
 from drivers.models import Driver
+from fleet.models import FleetPartner
 
 from .fields import EncryptedTextField
 
@@ -93,6 +94,80 @@ class Payment(models.Model):
 
     def __str__(self):
         return f'{self.get_method_display()} - {self.amount} ({self.status})'
+
+
+class PayAccountKind(models.TextChoices):
+    PAYBILL = 'paybill', 'M-Pesa Paybill'
+    BANK = 'bank', "Bank account (through the bank's Paybill)"
+    TILL = 'till', 'M-Pesa Till (Buy Goods)'
+    PHONE = 'phone', 'M-Pesa phone number'
+
+
+class PayAccount(models.Model):
+    """Where a car owner gets paid - a FleetPartner or an individual driver-partner (exactly one
+    of `organization`/`driver` is set). Once an owner has one, new bookings on their cars pay
+    them directly (Booking.pays_owner_directly): M-Pesa prompts go straight to this account using
+    the platform's Daraja keys (Rentipay's routing), and SilverLake bills the owner its platform
+    fee monthly instead of collecting the money and paying the owner out. SilverLake's own cars
+    keep paying the account in MpesaSettings.
+
+    A Paybill, bank account (via the bank's Paybill) or Till can receive M-Pesa prompts; a plain
+    M-Pesa phone number can't - customers of those owners pay from the M-Pesa menu (Send Money).
+    Edited, never deleted, so a booking already marked to pay the owner always has somewhere to
+    pay."""
+
+    organization = models.OneToOneField(
+        FleetPartner, null=True, blank=True, on_delete=models.CASCADE, related_name='pay_account',
+    )
+    driver = models.OneToOneField(Driver, null=True, blank=True, on_delete=models.CASCADE, related_name='pay_account')
+    kind = models.CharField(max_length=10, choices=PayAccountKind.choices)
+    # Paybill, or the bank's Paybill for kind=bank (e.g. Co-op 400200).
+    paybill_number = models.CharField(max_length=10, blank=True)
+    # The account at that Paybill/bank. Optional for a plain Paybill (the booking reference is
+    # used), required for a bank account.
+    account_number = models.CharField(max_length=30, blank=True)
+    bank_name = models.CharField(max_length=80, blank=True)
+    till_number = models.CharField(max_length=10, blank=True)
+    phone_number = models.CharField(max_length=20, blank=True)
+    # The name M-Pesa shows the customer when they pay - lets them check it's the right owner.
+    account_name = models.CharField(max_length=100, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(organization__isnull=False, driver__isnull=True)
+                    | models.Q(organization__isnull=True, driver__isnull=False)
+                ),
+                name='pay_account_one_owner',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.owner_name}: {self.describe()}'
+
+    @property
+    def owner_name(self):
+        return self.organization.name if self.organization_id else self.driver.full_name
+
+    @property
+    def can_prompt(self):
+        return self.kind != PayAccountKind.PHONE
+
+    def describe(self):
+        """One line customers and staff read: where the money goes."""
+        if self.kind == PayAccountKind.BANK:
+            return f'{self.bank_name or "Bank"} - Paybill {self.paybill_number}, Account {self.account_number}'
+        if self.kind == PayAccountKind.PAYBILL:
+            return f'Paybill {self.paybill_number}' + (f', Account {self.account_number}' if self.account_number else '')
+        if self.kind == PayAccountKind.TILL:
+            return f'Till {self.till_number}'
+        return f'M-Pesa {self.phone_number}'
 
 
 def _new_callback_secret():
@@ -433,6 +508,11 @@ class Refund(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+    @property
+    def owed_by_owner(self):
+        """The car's owner sends this refund, not SilverLake - the booking paid them directly."""
+        return self.booking.pays_owner_directly
 
     def __str__(self):
         return f'Refund for booking #{self.booking_id} - KES {self.amount} ({self.status})'

@@ -105,6 +105,13 @@ class Booking(models.Model):
     source = models.CharField(max_length=20, choices=BookingSource.choices, default=BookingSource.ONLINE)
     # Lets a customer with no account (or who never logs in) open a no-login payment page for
     # this specific booking - shared with them directly by the driver.
+    # Decided once, when the booking is created: True when the car's owner (a FleetPartner or a
+    # driver-partner) has set where they get paid (payments.PayAccount). Every payment on the
+    # booking then goes straight to the owner - M-Pesa prompts, manual Paybill details, cash -
+    # no DriverPayout is created, refunds are the owner's to send, and SilverLake bills the owner
+    # its platform fee instead. Never flips mid-booking, so money already collected one way is
+    # never reconciled the other way. See payments.pay_accounts.
+    pays_owner_directly = models.BooleanField(default=False, editable=False)
     customer_token = models.UUIDField(default=uuid.uuid4, editable=False, null=True, unique=True)
 
     # A company's trip (an employee's booking, or a government department's), arranged and paid
@@ -372,6 +379,10 @@ class Booking(models.Model):
                 ).quantize(Decimal('0.01'))
                 total += self.protection_plan_amount
             self.total_amount = total
+        if self._state.adding and self.vehicle_id:
+            from payments.pay_accounts import owner_pay_account
+
+            self.pays_owner_directly = owner_pay_account(self.vehicle) is not None
         super().save(*args, **kwargs)
 
     def _apply_loyalty_discount(self, total):
@@ -526,6 +537,8 @@ class Booking(models.Model):
         has the money, not just that the driver said the client paid them in cash."""
         from payments.models import PaymentMethod, PaymentStatus
 
+        if self.pays_owner_directly:
+            return False  # the cash is the car owner's - nothing to deposit with SilverLake
         return self.payments.filter(
             method=PaymentMethod.CASH, status=PaymentStatus.SUCCESSFUL, cash_deposit__isnull=True,
         ).exists()
@@ -967,6 +980,9 @@ class Booking(models.Model):
         clear, and a driver-partner shouldn't wait that long to be paid for a trip they've
         already done (see bills_via_invoice)."""
         if self.driver_payout_amount <= 0:
+            return
+        if self.pays_owner_directly:
+            # The owner already holds the money - SilverLake bills its fee instead.
             return
         if not self.bills_via_invoice and self.balance_due > 0:
             return

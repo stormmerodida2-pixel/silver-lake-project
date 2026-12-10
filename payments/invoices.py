@@ -20,6 +20,7 @@ from django.utils.dateparse import parse_date
 
 from . import mpesa
 from .models import Invoice, Payment, PaymentStatus
+from .pay_accounts import booking_destination, manual_instructions
 from .services import PaymentValidationError, _normalize_mpesa_phone, initiate_stk_push_payment
 
 logger = logging.getLogger(__name__)
@@ -118,8 +119,8 @@ def document_context(invoice):
         'payments': booking.payments.filter(status=PaymentStatus.SUCCESSFUL).order_by('created_at'),
         'issued_at': invoice.created_at,
         'logo_uri': LOGO_PATH,
-        'paybill_number': mpesa.payment_destination()[0],
-        'paybill_account': mpesa.payment_destination()[1],
+        'how_to_pay': manual_instructions(booking_destination(booking)),
+        'paid_to': booking_destination(booking).owner_name,
         'pay_url': invoice.url,
     }
 
@@ -171,8 +172,7 @@ def send_invoice_email(invoice):
                 'vehicle_name': booking.vehicle.name,
                 'amount': f'{invoice.balance_due:,.2f}',
                 'pay_url': invoice.url,
-                'paybill_number': mpesa.payment_destination()[0],
-                'paybill_account': mpesa.payment_destination()[1],
+                'how_to_pay': manual_instructions(booking_destination(booking)),
             },
             recipient_list=[invoice.email],
             attachments=attachments,
@@ -188,11 +188,9 @@ def prompt_payment(invoice, phone_number='', amount=None, limit_per_hour=True):
     invoice). `amount` defaults to everything still owed. Returns the Payment."""
     if invoice.is_link_expired:
         raise InvoiceError('This invoice is no longer active. Ask SilverLake for a new one.')
-    if not mpesa.prompts_configured():
-        paybill, account = mpesa.payment_destination()
-        raise InvoiceError(
-            f'M-Pesa prompts aren\'t switched on yet. Pay from the M-Pesa menu: Paybill {paybill}, Account No. {account}.'
-        )
+    destination = booking_destination(invoice.booking)
+    if not mpesa.prompts_configured() or not destination.can_prompt:
+        raise InvoiceError(f'M-Pesa prompts aren\'t available for this invoice. {manual_instructions(destination)}')
     phone = normalize_phone(phone_number or invoice.phone_number)
     balance = invoice.balance_due
     if balance <= 0:

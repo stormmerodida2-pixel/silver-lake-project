@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
+import PaymentDetails from '../components/PaymentDetails.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 
 const route = useRoute()
@@ -250,16 +251,10 @@ async function payNow() {
           </section>
 
           <section class="mt-6 rounded-xl border border-border-subtle bg-surface p-5 text-sm text-foreground-secondary">
-            <h2 class="font-semibold text-foreground">
+            <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
               {{ invoice.can_prompt ? 'Or pay from the M-Pesa menu' : 'How to pay' }}
-            </h2>
-            <p class="mt-2">On M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill:</p>
-            <p class="mt-2">
-              Paybill <span class="font-semibold text-foreground">{{ invoice.paybill_number }}</span>
             </p>
-            <p>
-              Account No. <span class="font-semibold text-foreground">{{ invoice.paybill_account }}</span>
-            </p>
+            <PaymentDetails :destination="invoice.payment_destination" />
             <p class="mt-2 text-xs text-foreground-subtle">
               Payments made this way are matched by our team, so your invoice may take a little while to show as paid.
             </p>

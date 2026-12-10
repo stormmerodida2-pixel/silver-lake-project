@@ -4,7 +4,6 @@ from datetime import timedelta
 from decimal import Decimal
 
 from decouple import UndefinedValueError
-from django.conf import settings
 from django.db import OperationalError, transaction
 from django.db.models import Sum
 from django.utils import timezone
@@ -201,7 +200,7 @@ def escalate_stuck_bookings():
         # end_date, so it starts nudging well before a booking is even overdue) - this only
         # still needs to know *whether* cash is undeposited, to fold it into staff escalation
         # below once the booking itself is stuck.
-        if booking.payments.filter(
+        if not booking.pays_owner_directly and booking.payments.filter(
             method=PaymentMethod.CASH, status=PaymentStatus.SUCCESSFUL, cash_deposit__isnull=True,
         ).exists():
             reasons.append('Cash was collected but has not been deposited into the Paybill.')
@@ -250,6 +249,7 @@ def remind_undeposited_cash():
     undeposited = Payment.objects.filter(
         method=PaymentMethod.CASH, status=PaymentStatus.SUCCESSFUL,
         cash_deposit__isnull=True, created_at__lt=cutoff,
+        booking__pays_owner_directly=False,  # an owner's own cash is never deposited with SilverLake
     ).select_related('recorded_by_driver')
 
     for payment in undeposited:
@@ -407,10 +407,18 @@ def initiate_stk_push_payment(booking, phone_number, amount, invoice=None):
     row, and kicks off the STK Push prompt. Raises PaymentValidationError on any failure; the
     Payment row it already created is marked FAILED before re-raising so it isn't left stuck as
     PENDING."""
+    from .pay_accounts import booking_destination
+
     if booking.status in _CLOSED_BOOKING_STATUSES:
         raise PaymentValidationError(f'This booking is already {booking.get_status_display().lower()}.')
     if amount <= 0:
         raise PaymentValidationError('Amount must be greater than zero.')
+    destination = booking_destination(booking)
+    if not destination.can_prompt:
+        raise PaymentValidationError(
+            f'{destination.owner_name or "This car owner"} is paid to an M-Pesa number, which can\'t receive '
+            f'a payment prompt. On M-Pesa, choose Send Money to {destination.phone_number}.'
+        )
     # A corporate account is billed by invoice and can settle it in parts - the upfront-deposit
     # rule is for ordinary bookings only (see Booking.bills_via_invoice).
     if not booking.bills_via_invoice and not booking.is_deposit_paid and amount < booking.deposit_amount:
@@ -447,6 +455,7 @@ def initiate_stk_push_payment(booking, phone_number, amount, invoice=None):
             amount=amount,
             account_reference=f'SILVERLAKE-{booking.pk}',
             transaction_desc=f'Booking {booking.pk}',
+            destination=destination if destination.to_owner else None,
         )
     except Exception as exc:
         payment.status = PaymentStatus.FAILED
@@ -455,9 +464,11 @@ def initiate_stk_push_payment(booking, phone_number, amount, invoice=None):
         # includes Safaricom's own API URL) to the customer - log it for us, show them
         # something they can actually act on.
         logger.exception('M-Pesa STK push failed for booking %s', booking.pk)
+        manual = f'Paybill {destination.paybill_number}' if destination.paybill_number else f'Till {destination.till_number}'
+        if destination.account_number:
+            manual += f' (Account No. {destination.account_number})'
         raise PaymentValidationError(
-            'Could not reach M-Pesa right now. Please try again shortly, or pay directly via '
-            f'Paybill {settings.COMPANY_PAYBILL_NUMBER} (Account No. {settings.COMPANY_PAYBILL_ACCOUNT}).'
+            f'Could not reach M-Pesa right now. Please try again shortly, or pay directly via {manual}.'
         ) from exc
 
     payment.mpesa_checkout_request_id = result.get('CheckoutRequestID', '')
@@ -643,6 +654,8 @@ def log_cash_deposit(payment, amount, mpesa_reference, driver):
     makes shortchanging impossible to do silently."""
     if payment.method != PaymentMethod.CASH:
         raise PaymentValidationError('Only cash payments need a deposit logged.')
+    if payment.booking.pays_owner_directly:
+        raise PaymentValidationError("This booking pays the car's owner directly - the cash is theirs to keep.")
     if payment.status != PaymentStatus.SUCCESSFUL:
         raise PaymentValidationError('Only a confirmed cash payment can have a deposit logged against it.')
     if hasattr(payment, 'cash_deposit'):
@@ -753,6 +766,13 @@ def initiate_refund_disbursement(refund):
     available manual fallback either way."""
     if refund.status == RefundStatus.ISSUED:
         raise PaymentValidationError('This refund has already been issued.')
+    if refund.booking.pays_owner_directly:
+        # The money went straight to the car's owner, so it's theirs to give back - SilverLake
+        # never held it. Staff mark it issued once the owner confirms they've refunded.
+        raise PaymentValidationError(
+            "This booking was paid straight to the car's owner, so the owner sends this refund. "
+            'Mark it issued once they confirm.'
+        )
 
     phone = _normalize_mpesa_phone(refund.booking.customer_phone)
     if not _MPESA_PHONE_PATTERN.match(phone):

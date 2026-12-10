@@ -211,8 +211,8 @@
   <div class="pay-box">
     <strong>How to pay</strong><br/>
     Pay online with M-Pesa: {{ pay_url }}<br/>
-    Or on M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill:
-    Paybill <strong>{{ paybill_number }}</strong>, Account No. <strong>{{ paybill_account }}</strong>.
+    Or from the M-Pesa menu: {{ how_to_pay }}{% if paid_to %}<br/>
+    Payment goes directly to the car's owner, {{ paid_to }}.{% endif %}
   </div>
   {% endif %}
 

@@ -9,6 +9,7 @@ from .invoice_views import (
     public_invoice_payment_status,
     public_invoice_pdf,
 )
+from .pay_account_views import AdminPayAccountView, DriverPayAccountView
 from .views import (
     PaymentViewSet,
     declare_bank_transfer,
@@ -48,6 +49,8 @@ urlpatterns = router.urls + [
     path('pay/<uuid:token>/payments/<int:payment_id>/', token_payment_status, name='token-payment-status'),
     path('pay/<uuid:token>/payments/<int:payment_id>/dispute/', token_dispute_payment, name='token-dispute-payment'),
     path('admin/mpesa-settings/', AdminMpesaSettingsView.as_view(), name='admin-mpesa-settings'),
+    path('admin/pay-account/', AdminPayAccountView.as_view(), name='admin-pay-account'),
+    path('driver/pay-account/', DriverPayAccountView.as_view(), name='driver-pay-account'),
     path(
         'admin/mpesa-settings/test-connection/', AdminMpesaTestConnectionView.as_view(),
         name='admin-mpesa-test-connection',

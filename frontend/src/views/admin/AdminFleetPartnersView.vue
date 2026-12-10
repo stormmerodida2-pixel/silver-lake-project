@@ -2,12 +2,23 @@
 import { onMounted, reactive, ref } from 'vue'
 
 import apiClient from '../../api/client'
+import PayAccountModal from '../../components/admin/PayAccountModal.vue'
 import PhoneInput from '../../components/PhoneInput.vue'
 import { confirmDialog } from '../../utils/dialogs'
 import { useAdminList } from '../../composables/useAdminList'
 
 const { items: partners, nextUrl, loading, loadingMore, error, load, loadMore } = useAdminList('/admin/fleet-partners/')
 const busyId = ref(null)
+
+// Where this owner gets paid (payments.PayAccount) - edited by a platform admin on their behalf.
+const payAccountEndpoint = ref('')
+const payAccountTitle = ref('')
+const showPayAccount = ref(false)
+function openPayAccount(partner) {
+  payAccountEndpoint.value = `/admin/pay-account/?organization=${partner.id}`
+  payAccountTitle.value = partner.name
+  showPayAccount.value = true
+}
 
 const showModal = ref(false)
 const editingId = ref(null) // null = create, number = edit
@@ -201,6 +212,12 @@ onMounted(load)
               </span>
             </td>
             <td class="space-x-2 whitespace-nowrap px-4 py-3">
+              <button
+                class="rounded-md border border-border px-2 py-1 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:text-accent"
+                @click="openPayAccount(partner)"
+              >
+                Where paid
+              </button>
               <button
                 class="rounded-md border border-border px-2 py-1 text-xs font-semibold text-foreground-secondary hover:border-accent-border hover:text-accent"
                 @click="openNotifyModal(partner)"
@@ -408,6 +425,7 @@ onMounted(load)
         </div>
       </Transition>
     </Teleport>
+    <PayAccountModal v-model="showPayAccount" :endpoint="payAccountEndpoint" :title="payAccountTitle" />
   </div>
 </template>
 

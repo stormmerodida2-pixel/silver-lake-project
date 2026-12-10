@@ -197,6 +197,12 @@ const routes = [
         component: () => import('../views/driver/DriverBookingsView.vue'),
         meta: { title: 'My Bookings | SilverLake Car Rentals', pageTitle: 'My Bookings' },
       },
+      {
+        path: 'pay-account',
+        name: 'driver-pay-account',
+        component: () => import('../views/driver/DriverPayAccountView.vue'),
+        meta: { title: 'Where You Get Paid | SilverLake Car Rentals', pageTitle: 'Where You Get Paid' },
+      },
     ],
   },
   {
@@ -299,6 +305,12 @@ const routes = [
         name: 'admin-health',
         component: () => import('../views/admin/AdminHealthView.vue'),
         meta: { title: 'System Health | SilverLake Car Rentals', pageTitle: 'System Health' },
+      },
+      {
+        path: 'pay-account',
+        name: 'admin-pay-account',
+        component: () => import('../views/admin/AdminPayAccountView.vue'),
+        meta: { title: 'Where You Get Paid | SilverLake Car Rentals', pageTitle: 'Where You Get Paid' },
       },
       {
         path: 'mpesa-settings',

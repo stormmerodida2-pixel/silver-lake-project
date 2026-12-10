@@ -13,7 +13,6 @@
 </p>
 {% include "emails/_button.html" with url=pay_url label="View and Pay Invoice" %}
 <p style="margin:16px 0 0; font-size:14px; color:#334155;">
-  Or on M-Pesa, choose Lipa na M-Pesa &rarr; Pay Bill: Paybill <strong>{{ paybill_number }}</strong>,
-  Account No. <strong>{{ paybill_account }}</strong>.
+  Or from the M-Pesa menu: {{ how_to_pay }}
 </p>
 {% endblock %}

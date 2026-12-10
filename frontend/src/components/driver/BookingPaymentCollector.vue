@@ -28,7 +28,8 @@ const driverPortal = useDriverPortalStore()
 const cashEnabled = computed(() => driverPortal.profile?.cash_payments_enabled !== false)
 const paymentMethodOptions = computed(() => {
   const options = cashEnabled.value ? ['cash', 'card'] : ['card']
-  if (mpesaEnabled.value) options.push('mpesa')
+  // Not when the owner is paid to a plain M-Pesa number - those can't receive a prompt.
+  if (mpesaEnabled.value && props.booking.payment_destination?.can_prompt !== false) options.push('mpesa')
   options.push('bank_transfer')
   return options
 })
