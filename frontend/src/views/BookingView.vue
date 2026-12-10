@@ -1054,14 +1054,16 @@ async function declareBankTransfer() {
               <label v-if="methodOptions.length > 1" class="mb-2 mt-5 block text-sm font-semibold text-foreground">
                 Payment method
               </label>
+              <!-- Equal columns, side by side even on a phone; a long label wraps inside its own button. -->
               <div
                 v-if="methodOptions.length > 1"
-                class="inline-flex flex-wrap rounded-lg border border-border bg-surface-2 p-1"
+                class="grid gap-1 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid"
+                :class="methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
               >
                 <button
                   v-for="method in methodOptions"
                   :key="method"
-                  class="rounded-md px-4 py-1.5 text-sm font-semibold transition"
+                  class="rounded-md px-2 py-1.5 text-center text-sm font-semibold leading-tight transition sm:px-4"
                   :class="
                     paymentMethod === method
                       ? 'bg-page text-foreground shadow-sm'
