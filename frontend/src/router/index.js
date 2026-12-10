@@ -198,6 +198,12 @@ const routes = [
         meta: { title: 'My Bookings | SilverLake Car Rentals', pageTitle: 'My Bookings' },
       },
       {
+        path: 'platform-fees',
+        name: 'driver-platform-fees',
+        component: () => import('../views/driver/DriverPlatformFeesView.vue'),
+        meta: { title: 'Platform Fees | SilverLake Car Rentals', pageTitle: 'Platform Fees' },
+      },
+      {
         path: 'pay-account',
         name: 'driver-pay-account',
         component: () => import('../views/driver/DriverPayAccountView.vue'),
@@ -305,6 +311,12 @@ const routes = [
         name: 'admin-health',
         component: () => import('../views/admin/AdminHealthView.vue'),
         meta: { title: 'System Health | SilverLake Car Rentals', pageTitle: 'System Health' },
+      },
+      {
+        path: 'platform-fees',
+        name: 'admin-platform-fees',
+        component: () => import('../views/admin/AdminPlatformFeesView.vue'),
+        meta: { title: 'Platform Fees | SilverLake Car Rentals', pageTitle: 'Platform Fees' },
       },
       {
         path: 'pay-account',

@@ -269,8 +269,17 @@ business-model pitch for the economics).
   customers pay from the M-Pesa menu), the payment pages show the owner's details, cash is the
   owner's to keep, **no DriverPayout is created**, a refund is the **owner's** to send (marked
   "Owner refunds" in Admin → Refunds; automatic M-Pesa refunds are refused), and a driver-partner
-  can confirm a bank transfer into their own account. SilverLake bills its platform fee monthly
-  (coming in the fee-invoice PR). The flag never flips mid-booking. SilverLake's own cars, owners
+  can confirm a bank transfer into their own account. The flag never flips mid-booking.
+- **SilverLake bills those owners its platform fee monthly** (`payments.platform_fees`). On the
+  1st, every completed owner-paid trip not yet billed goes on that owner's invoice for last month
+  (`SL-FEE-YYYYMM-NNNN`, due in 14 days): the owner's fee % of the fare (FleetPartner
+  `platform_fee_percent`, or 15% for a driver-partner - self-drive trips included) plus 100% of
+  any protection plan. A trip is never billed twice; one completed late goes on next month's.
+  Owners pay from Admin → Platform Fees or Driver portal → Platform Fees with an M-Pesa prompt
+  into SilverLake's own account; a platform admin can record a bank payment, remind, cancel, or
+  bill a month early. Reminders go 3 days before the due date and every 3 days while unpaid.
+  **Overdue owners' cars are hidden from the fleet** until they pay, unless a platform admin ticks
+  "Keep cars listed". SilverLake's own cars, owners
   without an account, and older bookings keep paying SilverLake as below.
 - **M-Pesa STK Push** (Paybill) is the primary payment rail — a customer gets a prompt
   on their phone and pays directly into the till.

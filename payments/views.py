@@ -549,6 +549,12 @@ def mpesa_callback(request, secret):
     try:
         payment = Payment.objects.get(mpesa_checkout_request_id=checkout_request_id)
     except Payment.DoesNotExist:
+        # Not a booking payment - it may be an owner paying a monthly platform-fee invoice
+        # (payments.platform_fees), which shares this callback and its secret.
+        from .platform_fees import apply_callback
+
+        items = {item['Name']: item.get('Value') for item in body.get('CallbackMetadata', {}).get('Item', [])}
+        apply_callback(checkout_request_id, result_code, items.get('MpesaReceiptNumber', ''))
         return Response(status=status.HTTP_200_OK)
 
     if result_code == 0:

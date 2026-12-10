@@ -95,7 +95,10 @@ platform fee now has to be collected from owners** rather than kept automaticall
   SilverLake, so bookings confirm exactly as before.
 - **A booking's routing is fixed when it's created**, so money is never split between SilverLake
   and an owner for the same booking.
-- Planned with the fee invoices: overdue owners' cars hidden from the fleet until they pay.
+- **Monthly fee invoices** (`payments.platform_fees`) bill each owner automatically on the 1st,
+  each trip exactly once, with reminders - and **an overdue owner's cars are hidden from the
+  fleet** until they pay (a platform admin can override per invoice). Fee payments come back
+  through the same secret-guarded M-Pesa callback as booking payments.
 
 ## What's still open (not fixed, flagging for a decision)
 

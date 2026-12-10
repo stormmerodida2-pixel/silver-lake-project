@@ -66,6 +66,7 @@ class NotificationEvent(models.TextChoices):
     PAYMENT_REMINDER = 'payment_reminder', 'Payment Reminder'
     CASH_DEPOSIT_REMINDER = 'cash_deposit_reminder', 'Cash Deposit Reminder'
     PAYOUT_PAID = 'payout_paid', 'Payout Paid'
+    PLATFORM_FEE_DUE = 'platform_fee_due', 'Platform Fee Due'
     VEHICLE_SUBMISSION_APPROVED = 'vehicle_submission_approved', 'Vehicle Submission Approved'
     VEHICLE_SUBMISSION_REJECTED = 'vehicle_submission_rejected', 'Vehicle Submission Rejected'
     # Client-facing (see ClientNotificationViewSet) - BOOKING_CANCELLED above is reused here too.

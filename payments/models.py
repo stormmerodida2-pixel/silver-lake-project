@@ -536,3 +536,113 @@ class Refund(models.Model):
             NotificationEvent.REFUND_ISSUED, f'Your refund of KES {self.amount:,.2f} has been issued',
             user=self.booking.user, link_path='/account/bookings',
         )
+
+
+# How long an owner has to pay a monthly platform-fee invoice, from the day it's issued.
+PLATFORM_FEE_PAYMENT_TERMS_DAYS = 14
+
+
+class PlatformFeeInvoice(models.Model):
+    """SilverLake's monthly bill to a car owner who is paid directly (Booking.pays_owner_directly):
+    its platform fee on that owner's completed trips, plus any protection plans (platform-only
+    revenue). The owner pays it by M-Pesa prompt into SilverLake's account (Admin > M-Pesa
+    (Daraja)) from their own admin page or driver portal; a platform admin can also record a bank
+    payment by hand. Overdue and unpaid, the owner's cars are hidden from the fleet until it's paid,
+    unless a platform admin ticks keep_listed. See payments.platform_fees."""
+
+    organization = models.ForeignKey(
+        FleetPartner, null=True, blank=True, on_delete=models.PROTECT, related_name='platform_fee_invoices',
+    )
+    driver = models.ForeignKey(
+        Driver, null=True, blank=True, on_delete=models.PROTECT, related_name='platform_fee_invoices',
+    )
+    period = models.DateField(help_text='First day of the month billed.')
+    number = models.CharField(max_length=30, unique=True, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    due_date = models.DateField()
+    is_cancelled = models.BooleanField(default=False)
+    keep_listed = models.BooleanField(
+        default=False, help_text="Keep this owner's cars listed even while this invoice is overdue.",
+    )
+    last_reminded_at = models.DateTimeField(null=True, blank=True)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-period', '-issued_at']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'period'], name='one_fee_invoice_per_org_month'),
+            models.UniqueConstraint(fields=['driver', 'period'], name='one_fee_invoice_per_driver_month'),
+        ]
+
+    def __str__(self):
+        return f'{self.number} - {self.owner_name}'
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        if not self.number:
+            self.number = f'SL-FEE-{self.period:%Y%m}-{self.pk:04d}'
+            super().save(update_fields=['number'])
+
+    @property
+    def owner_name(self):
+        return self.organization.name if self.organization_id else self.driver.full_name
+
+    @property
+    def amount_paid(self):
+        total = self.payments.filter(status='successful').aggregate(total=models.Sum('amount'))['total']
+        return total or 0
+
+    @property
+    def balance_due(self):
+        return max(self.amount - self.amount_paid, 0)
+
+    @property
+    def status(self):
+        if self.is_cancelled:
+            return 'cancelled'
+        if self.balance_due <= 0:
+            return 'paid'
+        if timezone.localdate() > self.due_date:
+            return 'overdue'
+        if self.amount_paid > 0:
+            return 'partly_paid'
+        return 'unpaid'
+
+
+class PlatformFeeLine(models.Model):
+    """One completed owner-paid booking on a fee invoice. OneToOne on the booking, so a trip can
+    never be billed twice."""
+
+    invoice = models.ForeignKey(PlatformFeeInvoice, on_delete=models.CASCADE, related_name='lines')
+    booking = models.OneToOneField(Booking, on_delete=models.PROTECT, related_name='platform_fee_line')
+    fare = models.DecimalField(max_digits=12, decimal_places=2, help_text='Trip total minus protection plan.')
+    fee_percent = models.DecimalField(max_digits=5, decimal_places=2)
+    fee_amount = models.DecimalField(max_digits=12, decimal_places=2)
+    protection_plan_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    amount = models.DecimalField(max_digits=12, decimal_places=2, help_text='fee_amount + protection_plan_amount')
+
+    class Meta:
+        ordering = ['booking__end_date', 'booking_id']
+
+
+class PlatformFeePayment(models.Model):
+    """Money received against a fee invoice - an M-Pesa prompt the owner approved, or a payment a
+    platform admin recorded by hand."""
+
+    METHOD_CHOICES = [('mpesa', 'M-Pesa prompt'), ('manual', 'Recorded by admin')]
+
+    invoice = models.ForeignKey(PlatformFeeInvoice, on_delete=models.CASCADE, related_name='payments')
+    method = models.CharField(max_length=10, choices=METHOD_CHOICES)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    status = models.CharField(max_length=15, choices=PaymentStatus.choices, default=PaymentStatus.PENDING)
+    phone_number = models.CharField(max_length=20, blank=True)
+    mpesa_checkout_request_id = models.CharField(max_length=100, blank=True, db_index=True)
+    mpesa_receipt_number = models.CharField(max_length=50, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
