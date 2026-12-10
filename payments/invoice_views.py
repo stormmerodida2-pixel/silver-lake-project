@@ -15,6 +15,7 @@ from core.utils import parse_amount
 from . import invoices
 from .models import Invoice, Payment
 from .serializers import InvoiceSerializer, PublicInvoiceSerializer
+from .services import check_while_polling
 
 
 def _error(exc):
@@ -142,6 +143,8 @@ class AdminInvoiceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
     def payment_status(self, request, pk=None, payment_id=None):
         invoice = self.get_object()
         payment = get_object_or_404(Payment, pk=payment_id, invoice=invoice)
+        check_while_polling(payment)
+        payment.refresh_from_db()
         return Response({'status': payment.status, 'balance_due': invoice.balance_due})
 
     @action(detail=True, methods=['post'])
@@ -207,6 +210,8 @@ public_invoice_pay.cls.throttle_scope = 'mpesa-stk'
 def public_invoice_payment_status(request, token, payment_id):
     invoice = _public_invoice(token)
     payment = get_object_or_404(Payment, pk=payment_id, invoice=invoice)
+    check_while_polling(payment)
+    payment.refresh_from_db()
     return Response({'status': payment.status, 'balance_due': invoice.balance_due})
 
 
