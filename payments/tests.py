@@ -2641,3 +2641,24 @@ class MpesaSettingsTests(APITestCase):
         self.client.force_authenticate(None)
         data = self.client.get(f'/api/invoices/{invoice.token}/').data
         self.assertEqual((data['paybill_number'], data['paybill_account']), ('247247', '1234567890'))
+
+
+class PaymentConfigTests(APITestCase):
+    """The public switch the booking and payment pages read before offering Pay with M-Pesa."""
+
+    def test_off_until_daraja_is_set_up_and_switched_on(self):
+        data = self.client.get('/api/payment-config/').data
+        self.assertFalse(data['mpesa_prompts'])
+        self.assertEqual((data['paybill_number'], data['paybill_account']), ('400200', '01101465587001'))
+
+    def test_follows_the_admin_switch(self):
+        from .models import MpesaSettings
+
+        MpesaSettings.objects.create(
+            pk=1, environment='production', shortcode='600999', consumer_key='k', consumer_secret='s',
+            passkey='p', callback_url='https://x.example/cb/', pay_to_bank=True, paybill_number='400200',
+            account_number='01101465587001', is_enabled=True, last_test_ok=True,
+        )
+        data = self.client.get('/api/payment-config/').data
+        self.assertTrue(data['mpesa_prompts'])
+        self.assertNotIn('600999', str(data))  # nothing about the keys leaks

@@ -1,12 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('../../../api/client', () => ({
-  default: { post: vi.fn() },
+  default: { post: vi.fn(), get: vi.fn() },
 }))
 
+import apiClient from '../../../api/client'
 import { useDriverPortalStore } from '../../../stores/driverPortal'
+import { _resetPaymentConfig } from '../../../utils/paymentConfig'
 import BookingPaymentCollector from '../BookingPaymentCollector.vue'
 
 function makeBooking(overrides = {}) {
@@ -24,12 +26,21 @@ async function mountAndOpenForm(booking, cashPaymentsEnabled = true) {
   driverPortal.profile = { cash_payments_enabled: cashPaymentsEnabled }
 
   const wrapper = mount(BookingPaymentCollector, { props: { booking } })
+  await flushPromises() // the payment config (is M-Pesa switched on?) loads on mount
   await wrapper.find('button').trigger('click') // "+ Collect Payment"
   return wrapper
 }
 
+function mpesaSwitch(on) {
+  _resetPaymentConfig()
+  apiClient.get.mockResolvedValue({ data: { mpesa_prompts: on, paybill_number: '400200', paybill_account: '0110' } })
+}
+
 describe('BookingPaymentCollector payment method options', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mpesaSwitch(false)
+  })
 
   it('offers cash, card, and bank transfer when the driver is cash-enabled', async () => {
     const wrapper = await mountAndOpenForm(makeBooking(), true)
@@ -38,9 +49,18 @@ describe('BookingPaymentCollector payment method options', () => {
     expect(labels).toContain('cash')
     expect(labels).toContain('card')
     expect(labels).toContain('Bank Transfer')
-    // M-Pesa is intentionally disabled (MPESA_ENABLED = false) until real production
-    // credentials are in place - see the component's own comment.
+    // M-Pesa prompts are off until a superadmin switches them on in Admin > M-Pesa (Daraja).
     expect(labels).not.toContain('M-Pesa')
+  })
+
+  it('offers M-Pesa alongside bank transfer once prompts are switched on', async () => {
+    mpesaSwitch(true)
+    const wrapper = await mountAndOpenForm(makeBooking(), true)
+
+    const labels = wrapper.findAll('button').map((b) => b.text())
+    expect(labels).toContain('M-Pesa')
+    expect(labels).toContain('Bank Transfer')
+    expect(apiClient.get).toHaveBeenCalledWith('/payment-config/')
   })
 
   it('omits cash entirely when the driver has cash payments disabled', async () => {

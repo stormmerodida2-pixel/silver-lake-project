@@ -592,3 +592,20 @@ def mpesa_b2c_result(request, secret):
         disbursement.save(update_fields=['b2c_failed_at', 'notes'])
 
     return Response(status=status.HTTP_200_OK)
+
+
+@api_view(['GET'])
+@permission_classes([permissions.AllowAny])
+def payment_config(request):
+    """What the booking/payment pages need to know before showing payment options: whether M-Pesa
+    PIN prompts are switched on (Admin > M-Pesa (Daraja), or the MPESA_* env fallback - see
+    payments.mpesa.prompts_configured) and the Paybill/account customers pay manually. Nothing
+    secret - the same Paybill is printed on every page."""
+    from . import mpesa
+
+    paybill, account = mpesa.payment_destination()
+    return Response({
+        'mpesa_prompts': mpesa.prompts_configured(),
+        'paybill_number': paybill,
+        'paybill_account': account,
+    })

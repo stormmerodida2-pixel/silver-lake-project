@@ -3,10 +3,10 @@ import { computed, ref } from 'vue'
 
 import apiClient from '../../api/client'
 import { useDriverPortalStore } from '../../stores/driverPortal'
-import { PAYBILL } from '../../utils/paymentDetails'
+import { usePaymentConfig } from '../../utils/paymentConfig'
 
-// Collect payment for one booking: the client picks cash/card/bank-transfer (or M-Pesa, once
-// MPESA_ENABLED below flips back on) + the exact amount they're paying; cash/card/bank transfer
+// Collect payment for one booking: the client picks cash/card/bank-transfer (or M-Pesa, once a
+// superadmin switches prompts on in Admin > M-Pesa (Daraja)) + the exact amount they're paying; cash/card/bank transfer
 // then need a separate confirmation that it was actually received (amount locked, not
 // re-entered) - M-Pesa fires an STK Push immediately instead, no separate confirmation needed.
 // Also handles logging a cash deposit to the Paybill once cash has been confirmed. Shared
@@ -16,13 +16,10 @@ const props = defineProps({
   booking: { type: Object, required: true },
 })
 
-// Temporary, easily-reversible: flip back to true once real M-Pesa production credentials are
-// in place. Nothing about the M-Pesa flow itself (STK push against the client's own phone) is
-// removed on the backend (see bookings.views.DriverDeclarePaymentView) - it's just not offered
-// as a driver-facing option while this is false, in favor of bank transfer (which is itself
-// still M-Pesa under the hood - Co-op Bank's own Paybill is paid via Lipa na M-Pesa - just
-// routed to SilverLake's bank account instead of straight to its own Paybill).
-const MPESA_ENABLED = false
+// M-Pesa (an STK prompt to the client's own phone - see bookings.views.DriverDeclarePaymentView)
+// is offered once a superadmin switches prompts on in Admin > M-Pesa (Daraja); bank transfer
+// (the Paybill, paid by the client through Lipa na M-Pesa) is always offered alongside it.
+const { mpesaEnabled, paybill } = usePaymentConfig()
 
 const driverPortal = useDriverPortalStore()
 // Superadmin-controlled (see Driver.cash_payments_enabled) - a driver with a history of cash
@@ -31,7 +28,8 @@ const driverPortal = useDriverPortalStore()
 const cashEnabled = computed(() => driverPortal.profile?.cash_payments_enabled !== false)
 const paymentMethodOptions = computed(() => {
   const options = cashEnabled.value ? ['cash', 'card'] : ['card']
-  options.push(MPESA_ENABLED ? 'mpesa' : 'bank_transfer')
+  if (mpesaEnabled.value) options.push('mpesa')
+  options.push('bank_transfer')
   return options
 })
 
@@ -215,7 +213,7 @@ async function logCashDeposit(payment) {
             </div>
             <p v-if="!cashEnabled" class="text-[11px] text-foreground-subtle">
               Cash payments are disabled for your account - use card or
-              {{ MPESA_ENABLED ? 'M-Pesa' : 'bank transfer' }} instead.
+              {{ mpesaEnabled ? 'M-Pesa or bank transfer' : 'bank transfer' }} instead.
             </p>
             <input
               v-model="paymentAmountDraft"
@@ -254,7 +252,7 @@ async function logCashDeposit(payment) {
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-xs font-semibold text-accent">
             KES {{ Number(payment.amount).toLocaleString() }} collected in cash - deposit this to Paybill
-            {{ PAYBILL.number }} (Account No. {{ PAYBILL.account }}) and log it below.
+            {{ paybill.number }} (Account No. {{ paybill.account }}) and log it below.
           </p>
           <button
             v-if="depositFormPaymentId !== payment.id"

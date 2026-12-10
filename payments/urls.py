@@ -14,6 +14,7 @@ from .views import (
     declare_bank_transfer,
     mpesa_b2c_result,
     mpesa_callback,
+    payment_config,
     redeem_credit,
     stk_push,
     token_declare_bank_transfer_payment,
@@ -31,6 +32,7 @@ router.register('admin/invoices', AdminInvoiceViewSet, basename='admin-invoice')
 
 urlpatterns = router.urls + [
     path('payments/mpesa/stk-push/', stk_push, name='mpesa-stk-push'),
+    path('payment-config/', payment_config, name='payment-config'),
     path('payments/bank-transfer/declare/', declare_bank_transfer, name='declare-bank-transfer'),
     path('payments/referral-credit/redeem/', redeem_credit, name='redeem-referral-credit'),
     path('payments/mpesa/callback/<str:secret>/', mpesa_callback, name='mpesa-callback'),
