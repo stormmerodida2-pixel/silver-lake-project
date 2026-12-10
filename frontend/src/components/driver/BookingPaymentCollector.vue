@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 
 import apiClient from '../../api/client'
 import { useDriverPortalStore } from '../../stores/driverPortal'
+import { PAYBILL } from '../../utils/paymentDetails'
 
 // Collect payment for one booking: the client picks cash/card/bank-transfer (or M-Pesa, once
 // MPESA_ENABLED below flips back on) + the exact amount they're paying; cash/card/bank transfer
@@ -252,8 +253,8 @@ async function logCashDeposit(payment) {
       <div v-for="payment in booking.pending_cash_deposits" :key="payment.id" class="rounded-lg bg-accent-bg/10 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-xs font-semibold text-accent">
-            KES {{ Number(payment.amount).toLocaleString() }} collected in cash - deposit this to Paybill 400400 (Acc:
-            SILVERLAKE) and log it below.
+            KES {{ Number(payment.amount).toLocaleString() }} collected in cash - deposit this to Paybill
+            {{ PAYBILL.number }} (Account No. {{ PAYBILL.account }}) and log it below.
           </p>
           <button
             v-if="depositFormPaymentId !== payment.id"

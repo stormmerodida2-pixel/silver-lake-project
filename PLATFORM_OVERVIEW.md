@@ -354,7 +354,7 @@ self-reporting a cash payment isn't independently verified the way M-Pesa is.
   record how it was actually reconciled (e.g. "called customer, confirmed KES 5000 received"),
   so verifying is an attested action with a trail rather than a button clicked on trust.
 - **Cash specifically also requires a matching Paybill deposit before its payout can be verified.**
-  Collecting cash from a client and depositing that cash into the company's own Paybill (400400)
+  Collecting cash from a client and depositing that cash into the company's own Paybill (400200, Account No. 01101465587001)
   are two separate real-world events - a driver confirming they received cash doesn't by itself
   mean the company actually has that money. The driver logs the deposit themselves from the
   Driver Portal (amount + M-Pesa reference for the Paybill deposit itself); the deposited amount

@@ -163,6 +163,21 @@ async function cancelBooking(booking) {
 
 const canCancel = (booking) => !['cancelled', 'completed'].includes(booking.status)
 
+// ── Pay ──────────────────────────────────────────────────────────────────────
+// A customer who leaves the payment step right after booking needs a way back to it. Reuses the
+// customer_token payment page (PayBookingView) rather than duplicating the payment UI here.
+// Corporate bookings are invoiced to the company, and a payment already declared (e.g. a bank
+// transfer awaiting staff confirmation) shouldn't invite a second one.
+const hasPendingPayment = (booking) => (booking.pending_payments || []).length > 0
+const canPay = (booking) =>
+  ['pending', 'confirmed'].includes(booking.status) &&
+  Number(booking.balance_due) > 0 &&
+  !booking.corporate_account &&
+  Boolean(booking.customer_token) &&
+  !hasPendingPayment(booking)
+const pendingPaymentTotal = (booking) =>
+  (booking.pending_payments || []).reduce((sum, payment) => sum + Number(payment.amount), 0)
+
 // ── Change dates ─────────────────────────────────────────────────────────────
 // Adjusts a PENDING/CONFIRMED booking's dates in place - cheaper than cancel-and-rebook, which
 // would trigger the cancellation refund rules and a whole new deposit even for a simple shift.
@@ -278,6 +293,19 @@ onMounted(() => {
               Total KES {{ Number(booking.total_amount).toLocaleString() }} - Paid KES
               {{ Number(booking.amount_paid).toLocaleString() }} - Balance KES
               {{ Number(booking.balance_due).toLocaleString() }}
+            </p>
+            <RouterLink
+              v-if="canPay(booking)"
+              :to="`/pay/${booking.customer_token}`"
+              class="rounded-md bg-accent-bg px-3 py-1.5 text-sm font-semibold text-on-accent transition hover:bg-accent-bg-hover"
+            >
+              {{ booking.is_deposit_paid ? 'Pay Balance' : 'Pay Deposit' }}
+            </RouterLink>
+            <p
+              v-else-if="hasPendingPayment(booking) && !['cancelled', 'completed'].includes(booking.status)"
+              class="text-sm text-foreground-muted"
+            >
+              KES {{ pendingPaymentTotal(booking).toLocaleString() }} payment awaiting confirmation
             </p>
             <button
               v-if="canTrack(booking)"

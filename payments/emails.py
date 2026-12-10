@@ -191,6 +191,8 @@ def send_cash_deposit_reminder_email(payment):
                 'customer_name': booking.customer_name,
                 'booking_id': booking.pk,
                 'driver_portal_url': f'{settings.FRONTEND_URL}/driver',
+                'paybill_number': settings.COMPANY_PAYBILL_NUMBER,
+                'paybill_account': settings.COMPANY_PAYBILL_ACCOUNT,
             },
             recipient_list=[driver.email],
         )
