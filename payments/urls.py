@@ -10,6 +10,7 @@ from .invoice_views import (
     public_invoice_pdf,
 )
 from .pay_account_views import AdminPayAccountView, DriverPayAccountView
+from .platform_fee_views import AdminPlatformFeeViewSet, DriverPlatformFeeViewSet
 from .views import (
     PaymentViewSet,
     declare_bank_transfer,
@@ -30,6 +31,8 @@ from .views import (
 router = DefaultRouter()
 router.register('payments', PaymentViewSet, basename='payment')
 router.register('admin/invoices', AdminInvoiceViewSet, basename='admin-invoice')
+router.register('admin/platform-fees', AdminPlatformFeeViewSet, basename='admin-platform-fee')
+router.register('driver/platform-fees', DriverPlatformFeeViewSet, basename='driver-platform-fee')
 
 urlpatterns = router.urls + [
     path('payments/mpesa/stk-push/', stk_push, name='mpesa-stk-push'),

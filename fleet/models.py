@@ -236,8 +236,17 @@ def visible_vehicles():
         end_date__gte=today,
     ).values_list('vehicle_id', flat=True)
 
+    # An owner paid directly who hasn't paid an overdue platform-fee invoice has their cars
+    # hidden until they do (unless a platform admin ticked keep_listed) - see
+    # payments.platform_fees.overdue_owner_ids.
+    from payments.platform_fees import overdue_owner_ids
+
+    overdue_orgs, overdue_drivers = overdue_owner_ids(today)
+
     return (
         Vehicle.objects.filter(is_available=True)
+        .exclude(owner_id__in=overdue_orgs)
+        .exclude(models.Q(driver_id__in=overdue_drivers) & models.Q(is_company_owned=False))
         .exclude(id__in=currently_booked_ids)
         .exclude(insurance_expiry_date__lt=today)
         .exclude(inspection_expiry_date__lt=today)

@@ -2876,3 +2876,169 @@ class PayAccountApiTests(APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('paybill_number', response.data)
         self.assertIn('account_number', response.data)
+
+
+class PlatformFeeInvoiceTests(APITestCase):
+    """Monthly platform-fee invoices to owners who are paid directly (payments.platform_fees)."""
+
+    TODAY = timezone.datetime(2026, 12, 1).date()  # the 1st: bills November
+
+    def setUp(self):
+        from .models import PayAccount
+
+        self.driver_user = User.objects.create_user(username='fee-driver@example.com', password='x')
+        self.driver = Driver.objects.create(user=self.driver_user, full_name='Fee Driver', is_active=True,
+                                            email='fee-driver@example.com')
+        self.car = make_vehicle(driver=self.driver, price_per_day=Decimal('1000'))
+        PayAccount.objects.create(driver=self.driver, kind='till', till_number='5551234')
+        self.partner = FleetPartner.objects.create(name='Fee Fleet', platform_fee_percent=Decimal('10'),
+                                                   contact_email='fees@feefleet.example.com')
+        PayAccount.objects.create(organization=self.partner, kind='paybill', paybill_number='600100')
+        self.partner_car = make_vehicle(owner=self.partner, is_company_owned=False, price_per_day=Decimal('2000'))
+        self.customer = User.objects.create_user(username='fee-client@example.com', password='x')
+
+    def _trip(self, vehicle, end, status=BookingStatus.COMPLETED, **kwargs):
+        start = end - timedelta(days=2)
+        booking = make_booking(self.customer, vehicle, driver=self.driver if vehicle == self.car else None,
+                               start_date=start, end_date=end, **kwargs)
+        Booking = type(booking)
+        Booking.objects.filter(pk=booking.pk).update(status=status)
+        booking.refresh_from_db()
+        return booking
+
+    def test_fee_is_the_owners_percent_of_the_fare_plus_protection(self):
+        from .platform_fees import fee_for_booking
+
+        booking = self._trip(self.car, self.TODAY - timedelta(days=5))
+        type(booking).objects.filter(pk=booking.pk).update(protection_plan_amount=Decimal('600'))
+        booking.refresh_from_db()
+        fee = fee_for_booking(booking)
+        fare = booking.total_amount - Decimal('600')
+        self.assertEqual(fee['fee_percent'], Decimal('15'))
+        self.assertEqual(fee['fee_amount'], (fare * Decimal('0.15')).quantize(Decimal('0.01')))
+        self.assertEqual(fee['amount'], fee['fee_amount'] + Decimal('600'))
+        self.assertEqual(fee_for_booking(self._trip(self.partner_car, self.TODAY - timedelta(days=4)))['fee_percent'],
+                         Decimal('10'))
+
+    def test_first_of_the_month_bills_each_owner_once(self):
+        from .models import PlatformFeeInvoice
+        from .platform_fees import run_monthly_billing
+
+        a = self._trip(self.car, self.TODAY - timedelta(days=10))
+        b = self._trip(self.car, self.TODAY - timedelta(days=3))
+        self._trip(self.partner_car, self.TODAY - timedelta(days=6))
+        self._trip(self.car, self.TODAY - timedelta(days=8), status=BookingStatus.CONFIRMED)  # not completed
+        self.assertEqual(run_monthly_billing(self.TODAY + timedelta(days=1)), [])  # only on the 1st
+        created = run_monthly_billing(self.TODAY)
+        self.assertEqual(len(created), 2)
+        driver_invoice = PlatformFeeInvoice.objects.get(driver=self.driver)
+        self.assertEqual({line.booking_id for line in driver_invoice.lines.all()}, {a.pk, b.pk})
+        self.assertRegex(driver_invoice.number, r'^SL-FEE-202611-\d{4}$')
+        self.assertEqual(driver_invoice.due_date, self.TODAY + timedelta(days=14))
+        self.assertEqual(run_monthly_billing(self.TODAY), [])  # idempotent
+        self.assertEqual({m.to[0] for m in mail.outbox}, {'fee-driver@example.com', 'fees@feefleet.example.com'})
+
+    def test_silverlake_paid_bookings_are_never_billed(self):
+        from .models import PayAccount
+        from .platform_fees import generate_invoices
+
+        PayAccount.objects.filter(driver=self.driver).delete()
+        self._trip(self.car, self.TODAY - timedelta(days=5))  # created without an account: pays SilverLake
+        self.assertEqual(generate_invoices(today=self.TODAY), [])
+
+    def test_a_late_trip_goes_on_next_months_invoice(self):
+        from .models import PlatformFeeInvoice
+        from .platform_fees import generate_invoices
+
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        generate_invoices(today=self.TODAY)
+        late = self._trip(self.car, self.TODAY - timedelta(days=4))  # completed after November was billed
+        generate_invoices(today=timezone.datetime(2027, 1, 1).date())
+        december = PlatformFeeInvoice.objects.get(driver=self.driver, period=timezone.datetime(2026, 12, 1).date())
+        self.assertEqual([line.booking_id for line in december.lines.all()], [late.pk])
+
+    @patch('payments.platform_fees.mpesa.prompts_configured', return_value=True)
+    @patch('payments.platform_fees.mpesa.initiate_stk_push', return_value={'CheckoutRequestID': 'ws_fee_1'})
+    def test_owner_pays_by_prompt_into_silverlakes_account(self, mock_stk, _configured):
+        from .platform_fees import apply_callback, generate_invoices
+
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        invoice = generate_invoices(today=self.TODAY)[0]
+        self.client.force_authenticate(self.driver_user)
+        response = self.client.post(f'/api/driver/platform-fees/{invoice.pk}/pay/', {'phone_number': '0712345678'},
+                                    format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertNotIn('destination', mock_stk.call_args.kwargs)  # SilverLake's own account
+        self.assertEqual(mock_stk.call_args.args[1], invoice.amount.quantize(Decimal('1')))
+        self.assertTrue(apply_callback('ws_fee_1', 0, 'TLK9FEE001'))
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'paid')
+
+    @patch('payments.views.config')
+    def test_fee_payments_share_the_mpesa_callback(self, mock_config):
+        from .models import PlatformFeePayment
+        from .platform_fees import generate_invoices
+
+        mock_config.side_effect = lambda key, default='': REAL_SECRET if key == 'MPESA_CALLBACK_SECRET' else default
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        invoice = generate_invoices(today=self.TODAY)[0]
+        fee_payment = PlatformFeePayment.objects.create(invoice=invoice, method='mpesa', amount=invoice.amount,
+                                                        mpesa_checkout_request_id='ws_fee_cb')
+        response = self.client.post(f'/api/payments/mpesa/callback/{REAL_SECRET}/', callback_body('ws_fee_cb'),
+                                    format='json')
+        self.assertEqual(response.status_code, 200)
+        fee_payment.refresh_from_db()
+        self.assertEqual(fee_payment.status, PaymentStatus.SUCCESSFUL)
+
+    def test_overdue_owners_cars_are_hidden_until_paid_or_kept_listed(self):
+        from fleet.models import visible_vehicles
+
+        from .platform_fees import generate_invoices, record_manual_payment
+
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        invoice = generate_invoices(today=self.TODAY)[0]
+        self.assertIn(self.car, visible_vehicles())  # not due yet
+        type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() - timedelta(days=1))
+        self.assertNotIn(self.car, visible_vehicles())
+        self.assertIn(self.partner_car, visible_vehicles())  # other owners unaffected
+        invoice.refresh_from_db()
+        invoice.keep_listed = True
+        invoice.save()
+        self.assertIn(self.car, visible_vehicles())
+        invoice.keep_listed = False
+        invoice.save()
+        record_manual_payment(invoice, invoice.amount, 'Bank ref 123', None)
+        self.assertIn(self.car, visible_vehicles())
+
+    def test_reminders_respect_the_cooldown(self):
+        from .platform_fees import generate_invoices, remind_unpaid
+
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        invoice = generate_invoices(today=self.TODAY)[0]
+        type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() + timedelta(days=1))
+        mail.outbox.clear()
+        self.assertEqual(remind_unpaid(), 1)
+        self.assertEqual(remind_unpaid(), 0)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_who_sees_and_manages_what(self):
+        from .platform_fees import generate_invoices
+
+        self._trip(self.car, self.TODAY - timedelta(days=5))
+        self._trip(self.partner_car, self.TODAY - timedelta(days=5))
+        generate_invoices(today=self.TODAY)
+        org_admin = User.objects.create_superuser(username='fee-org@example.com', password='x')
+        StaffOrganization.objects.create(user=org_admin, organization=self.partner)
+        self.client.force_authenticate(org_admin)
+        rows = self.client.get('/api/admin/platform-fees/').data
+        self.assertEqual([r['owner_name'] for r in rows], ['Fee Fleet'])
+        self.assertEqual(self.client.post('/api/admin/platform-fees/generate/').status_code, 403)
+        self.assertEqual(self.client.post(f"/api/admin/platform-fees/{rows[0]['id']}/cancel/").status_code, 403)
+        platform = User.objects.create_superuser(username='fee-platform@example.com', password='x')
+        self.client.force_authenticate(platform)
+        self.assertEqual(len(self.client.get('/api/admin/platform-fees/').data), 2)
+        paid = self.client.post(f"/api/admin/platform-fees/{rows[0]['id']}/record-payment/",
+                                {'amount': rows[0]['amount'], 'reference': 'EFT 991'}, format='json')
+        self.assertEqual(paid.data['status'], 'paid')
+        self.client.force_authenticate(self.driver_user)
+        self.assertEqual([r['owner_name'] for r in self.client.get('/api/driver/platform-fees/').data], ['Fee Driver'])

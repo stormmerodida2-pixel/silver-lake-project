@@ -110,6 +110,11 @@ const baseNavItems = [
     icon: 'M22 12h-4l-3 9L9 3l-3 9H2',
   },
   {
+    to: '/admin/platform-fees',
+    label: 'Platform Fees',
+    icon: 'M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0c1.1.128 1.907 1.077 1.907 2.185z',
+  },
+  {
     to: '/admin/pay-account',
     label: 'Where You Get Paid',
     orgOnly: true,

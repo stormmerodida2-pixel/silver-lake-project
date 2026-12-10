@@ -1,0 +1,37 @@
+{% extends "emails/base_email.html" %}
+{% load humanize %}
+{% block content %}
+<p style="margin:0 0 16px;">Hello {{ invoice.owner_name }},</p>
+{% if reminder and overdue %}
+<p style="margin:0 0 16px;">
+  Your SilverLake platform fee for {{ month }} (<strong>{{ invoice.number }}</strong>) is <strong>overdue</strong>.
+  Your cars are hidden from the SilverLake fleet until it's paid.
+</p>
+{% elif reminder %}
+<p style="margin:0 0 16px;">A reminder that your SilverLake platform fee for {{ month }} is due soon.</p>
+{% else %}
+<p style="margin:0 0 16px;">
+  Customers paid you directly for your trips in {{ month }}. Here is SilverLake's platform fee for them.
+</p>
+{% endif %}
+<p style="margin:0 0 16px; font-size:18px;">
+  <strong>Amount due: {{ balance }}</strong> &middot; due {{ invoice.due_date|date:"D d M Y" }}
+</p>
+<table style="width:100%; border-collapse:collapse; font-size:13px; margin:0 0 16px;">
+  <tr style="color:#64748b; text-align:left;">
+    <th style="padding:4px 0;">Booking</th><th>Ended</th><th style="text-align:right;">Fare</th>
+    <th style="text-align:right;">Fee</th><th style="text-align:right;">Protection</th>
+  </tr>
+  {% for line in lines %}
+  <tr style="border-top:1px solid #e5e7eb;">
+    <td style="padding:4px 0;">#{{ line.booking_id }} {{ line.booking.vehicle.name }}</td>
+    <td>{{ line.booking.end_date|date:"d M" }}</td>
+    <td style="text-align:right;">{{ line.fare|floatformat:0|intcomma }}</td>
+    <td style="text-align:right;">{{ line.fee_amount|floatformat:0|intcomma }} ({{ line.fee_percent|floatformat:0 }}%)</td>
+    <td style="text-align:right;">{{ line.protection_plan_amount|floatformat:0|intcomma }}</td>
+  </tr>
+  {% endfor %}
+</table>
+<p style="margin:0 0 16px;">Pay it with an M-Pesa prompt to your phone from your SilverLake account:</p>
+{% include "emails/_button.html" with url=portal_url label="View and Pay" %}
+{% endblock %}
