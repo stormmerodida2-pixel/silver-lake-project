@@ -8,6 +8,8 @@ import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
 import PaymentDetails from '../components/PaymentDetails.vue'
+import MpesaWaiting from '../components/payments/MpesaWaiting.vue'
+import PayeeLine from '../components/payments/PayeeLine.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 
 const route = useRoute()
@@ -24,6 +26,7 @@ const error = ref('')
 const outcome = ref('') // '' | 'waiting' | 'successful' | 'failed' | 'timeout'
 // The manual details are a backup a link away when the M-Pesa prompt is available.
 const showManual = ref(false)
+const mpesaReceipt = ref('')
 
 const MAX_POLL_ATTEMPTS = 30 // ~90s at 3s intervals
 let pollTimer = null
@@ -69,6 +72,7 @@ function startPolling(paymentId) {
       const { data } = await apiClient.get(`/invoices/${token}/payments/${paymentId}/`)
       if (data.status === 'successful') {
         stopPolling()
+        mpesaReceipt.value = data.receipt || ''
         outcome.value = 'successful'
         load()
         return
@@ -198,11 +202,25 @@ async function payNow() {
           class="mt-6 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-5 text-center text-success"
         >
           <p class="font-semibold">This invoice is paid. Thank you!</p>
+          <p v-if="mpesaReceipt" class="mt-1 text-sm">
+            M-Pesa receipt <span class="font-mono font-semibold">{{ mpesaReceipt }}</span>
+          </p>
         </section>
 
         <!-- Pay now -->
         <template v-else>
-          <section v-if="invoice.can_prompt" class="mt-6 rounded-xl border border-border-subtle bg-surface p-5">
+          <section
+            v-if="invoice.can_prompt && outcome === 'waiting'"
+            class="mt-6 rounded-xl border border-border-subtle bg-surface p-5"
+          >
+            <MpesaWaiting
+              :phone-label="phone || invoice.phone_masked || 'your phone'"
+              :amount-label="`KES ${Number(amount || 0).toLocaleString()}`"
+              @resend="payNow"
+              @manual="showManual = true"
+            />
+          </section>
+          <section v-else-if="invoice.can_prompt" class="mt-6 rounded-xl border border-border-subtle bg-surface p-5">
             <h2 class="font-semibold text-foreground">Pay with M-Pesa</h2>
             <p class="mt-1 text-sm text-foreground-muted">
               You'll get an M-Pesa PIN prompt on your phone. Enter your PIN to pay.
@@ -237,6 +255,7 @@ async function payNow() {
             >
               {{ submitting ? 'Sending prompt...' : `Pay KES ${Number(amount || 0).toLocaleString()} now` }}
             </button>
+            <PayeeLine :destination="invoice.payment_destination" />
 
             <p v-if="outcome === 'waiting'" class="mt-3 text-sm text-foreground-secondary">
               Check your phone and enter your M-Pesa PIN. This page updates once the payment goes through.

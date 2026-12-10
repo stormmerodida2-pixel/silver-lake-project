@@ -3222,3 +3222,33 @@ class FeePaymentStatusCheckTests(APITestCase):
         check_pending_fee_payments()
         payment.refresh_from_db()
         self.assertEqual(payment.status, PaymentStatus.FAILED)
+
+
+class PayPageConvenienceTests(APITestCase):
+    """The no-login pay page can prompt the booking's own phone (shown masked), and the status
+    the page polls carries the M-Pesa receipt for the success screen."""
+
+    def setUp(self):
+        driver = Driver.objects.create(full_name='Pay Page Driver', is_active=True)
+        vehicle = make_vehicle(driver=driver, price_per_day=Decimal('1000'))
+        customer = User.objects.create_user(username='paypage@example.com', password='pass12345!')
+        self.booking = make_booking(customer, vehicle, driver=driver, status=BookingStatus.PENDING,
+                                    customer_phone='254712345678')
+
+    def test_page_shows_the_booking_phone_masked(self):
+        data = self.client.get(f'/api/pay/{self.booking.customer_token}/').data
+        self.assertEqual(data['phone_masked'], '0712 ••• 678')
+        self.assertNotIn('254712345678', str(data))
+
+    @patch('payments.services.mpesa.initiate_stk_push', return_value={'CheckoutRequestID': 'ws_pp'})
+    def test_blank_phone_prompts_the_booking_phone(self, mock_stk):
+        response = self.client.post(f'/api/pay/{self.booking.customer_token}/stk-push/',
+                                    {'amount': str(self.booking.deposit_amount)}, format='json')
+        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(mock_stk.call_args.kwargs['phone_number'], '254712345678')
+
+    def test_status_carries_the_receipt(self):
+        payment = Payment.objects.create(booking=self.booking, method=PaymentMethod.MPESA, amount=Decimal('1'),
+                                         status=PaymentStatus.SUCCESSFUL, mpesa_receipt_number='TLK9RCPT01')
+        data = self.client.get(f'/api/pay/{self.booking.customer_token}/payments/{payment.pk}/').data
+        self.assertEqual((data['status'], data['receipt']), ('successful', 'TLK9RCPT01'))
