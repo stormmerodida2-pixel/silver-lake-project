@@ -1,6 +1,11 @@
 <script setup>
-import { PAYBILL, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
+import { usePaymentConfig } from '../utils/paymentConfig'
+import { PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 import SilverLakeLogo from './SilverLakeLogo.vue'
+
+// SilverLake's own Paybill/account/bank, as entered in Admin > M-Pesa (Daraja) - the box is hidden
+// until an admin has entered them.
+const { paybill, paybillSet } = usePaymentConfig()
 
 const year = new Date().getFullYear()
 
@@ -65,13 +70,13 @@ const featureStrip = [
           </div>
         </div>
 
-        <div>
+        <div v-if="paybillSet">
           <h4 class="text-sm font-semibold uppercase tracking-wide text-accent">Payment Options</h4>
           <div class="mt-3 max-w-xs rounded-lg border border-border bg-surface px-4 py-3">
             <p class="text-xs font-semibold uppercase tracking-wide text-brand-blue-400">{{ PAYBILL_METHOD_LABEL }}</p>
-            <p class="mt-1 text-xs text-foreground-muted">{{ PAYBILL.bank }}</p>
-            <p class="text-xs text-foreground-muted">Paybill <span class="font-semibold text-foreground">{{ PAYBILL.number }}</span></p>
-            <p class="text-xs text-foreground-muted">A/C No: <span class="font-semibold text-foreground">{{ PAYBILL.account }}</span></p>
+            <p v-if="paybill.bank" class="mt-1 text-xs text-foreground-muted">{{ paybill.bank }}</p>
+            <p class="text-xs text-foreground-muted">Paybill <span class="font-semibold text-foreground">{{ paybill.number }}</span></p>
+            <p v-if="paybill.account" class="text-xs text-foreground-muted">A/C No: <span class="font-semibold text-foreground">{{ paybill.account }}</span></p>
           </div>
         </div>
 

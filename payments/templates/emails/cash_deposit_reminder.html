@@ -3,8 +3,9 @@
 <p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
 <p style="margin:0 0 16px;">
   Just a reminder that you're still holding <strong>KES {{ amount }}</strong> in cash collected from
-  {{ customer_name }} on booking #{{ booking_id }} - please deposit it to Paybill
-  <strong>{{ paybill_number }}</strong> (Account No. <strong>{{ paybill_account }}</strong>) as soon as you can.
+  {{ customer_name }} on booking #{{ booking_id }} - please deposit it to
+  {% if paybill_number %}Paybill <strong>{{ paybill_number }}</strong>{% if paybill_account %} (Account No. <strong>{{ paybill_account }}</strong>){% endif %}{% else %}SilverLake's account (ask the office for the details){% endif %}
+  as soon as you can.
 </p>
 <p style="margin:0 0 16px; font-size:14px; color:#334155;">
   Once deposited, log the M-Pesa reference from your driver portal - your payout for this trip

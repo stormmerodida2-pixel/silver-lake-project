@@ -172,6 +172,13 @@ def send_payment_disputed_staff_notification_email(payment):
     )
 
 
+def _company_paybill():
+    """SilverLake's own Paybill and account, as set in Admin > M-Pesa (Daraja)."""
+    from .mpesa import payment_destination
+
+    return payment_destination()
+
+
 def send_cash_deposit_reminder_email(payment):
     """Sent when staff nudge a driver who's confirmed collecting cash but hasn't yet redeposited
     it into the company Paybill (see payments.services.log_cash_deposit /
@@ -191,8 +198,8 @@ def send_cash_deposit_reminder_email(payment):
                 'customer_name': booking.customer_name,
                 'booking_id': booking.pk,
                 'driver_portal_url': f'{settings.FRONTEND_URL}/driver',
-                'paybill_number': settings.COMPANY_PAYBILL_NUMBER,
-                'paybill_account': settings.COMPANY_PAYBILL_ACCOUNT,
+                'paybill_number': _company_paybill()[0],
+                'paybill_account': _company_paybill()[1],
             },
             recipient_list=[driver.email],
         )

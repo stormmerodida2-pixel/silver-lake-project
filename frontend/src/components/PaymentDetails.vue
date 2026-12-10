@@ -13,7 +13,11 @@ const info = computed(() => describeDestination(props.destination))
 </script>
 
 <template>
-  <div>
+  <div v-if="info.notSetUp">
+    <p class="font-semibold text-foreground">Payment details coming soon</p>
+    <p class="mt-2">Payment details aren't set up yet - please contact SilverLake to pay.</p>
+  </div>
+  <div v-else>
     <p class="font-semibold text-foreground">{{ info.title }}</p>
     <p class="mt-2">{{ info.how }}</p>
     <p v-for="[label, value] in info.rows" :key="label" class="first-of-type:mt-2">

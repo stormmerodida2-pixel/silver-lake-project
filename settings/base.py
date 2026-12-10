@@ -141,11 +141,6 @@ else:
 # Where the SPA lives, so emails can link back to activation/reset pages.
 FRONTEND_URL = config('FRONTEND_URL', default='http://localhost:5173')
 
-# The company Paybill customers pay into and drivers deposit collected cash into. Quoted in
-# backend error messages and emails - keep in step with frontend/src/utils/paymentDetails.js.
-COMPANY_PAYBILL_NUMBER = '400200'
-COMPANY_PAYBILL_ACCOUNT = '01101465587001'
-
 # Encrypts secrets stored in the database (the Daraja keys entered in Admin > M-Pesa). Optional:
 # derived from SECRET_KEY when unset, but set it in production so rotating SECRET_KEY doesn't make
 # saved credentials unreadable. Generate with:

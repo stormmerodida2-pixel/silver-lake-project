@@ -2,12 +2,11 @@
 // payments/pay_accounts.py): the car owner's own Paybill / bank account / Till / M-Pesa number
 // when the booking pays them directly, otherwise SilverLake's account. Shared by every page
 // that tells a customer how to pay, so the wording is the same everywhere.
-import { PAYBILL } from './paymentDetails'
-
-// SilverLake's own account, for a page that has no booking loaded yet.
-export function platformDestination(paybill = PAYBILL) {
+// SilverLake's own account (as entered in Admin > M-Pesa (Daraja)), for a page that has no
+// booking loaded yet. `paybill` comes from usePaymentConfig().
+export function platformDestination(paybill) {
   return {
-    kind: 'bank',
+    kind: paybill.account ? 'bank' : 'paybill',
     paybill_number: paybill.number,
     account_number: paybill.account,
     bank_name: paybill.bank,
@@ -45,6 +44,18 @@ export function describeDestination(d) {
       short: `M-Pesa ${localPhone(d.phone_number)}`,
       payee,
       accountName: d.account_name,
+    }
+  }
+  // SilverLake's own details before an admin has entered them (Admin > M-Pesa (Daraja)).
+  if (!d.paybill_number) {
+    return {
+      notSetUp: true,
+      title: '',
+      how: '',
+      rows: [],
+      short: 'the account shown on the payment page',
+      payee,
+      accountName: '',
     }
   }
   const rows = [['Paybill', d.paybill_number]]

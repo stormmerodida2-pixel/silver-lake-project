@@ -19,7 +19,7 @@ from .models import MpesaSettings
 logger = logging.getLogger(__name__)
 
 SECRET_FIELDS = ('consumer_key', 'consumer_secret', 'passkey')
-PLAIN_FIELDS = ('environment', 'shortcode', 'pay_to_bank', 'paybill_number', 'account_number')
+PLAIN_FIELDS = ('environment', 'shortcode', 'pay_to_bank', 'paybill_number', 'account_number', 'bank_name')
 # Kenyan bank account numbers run to 16 digits; M-Pesa carried a 13-digit one whole on Rentipay.
 ACCOUNT_NUMBER_MAX = 20
 
@@ -59,6 +59,7 @@ def _data(row, request):
         'pay_to_bank': row.pay_to_bank,
         'paybill_number': row.paybill_number,
         'account_number': row.account_number,
+        'bank_name': row.bank_name,
         'is_enabled': row.is_enabled,
         'is_complete': row.is_complete(),
         'last_tested_at': row.last_tested_at,
@@ -84,7 +85,9 @@ def _validate(row, turning_on=False):
             f"Safaricom only reports live payments to HTTPS addresses, and this server's address is "
             f'{row.callback_url}. Use the live https:// site, or set MPESA_CALLBACK_URL on the server.'
         )
-    if row.pay_to_bank:
+    # Checked once something is entered; leaving them blank is allowed (prompts just can't go live
+    # until they're filled in - see MpesaSettings.is_complete).
+    if row.pay_to_bank and (row.paybill_number or row.account_number):
         if not re.fullmatch(r'\d{5,7}', row.paybill_number or ''):
             errors['paybill_number'] = "Enter the bank's Paybill number, e.g. 400200."
         account = re.sub(r'\s', '', row.account_number or '')

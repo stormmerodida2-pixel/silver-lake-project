@@ -31,6 +31,17 @@ User = get_user_model()
 REAL_SECRET = 'test-callback-secret'
 
 
+def set_company_paybill(paybill='400200', account='01101465587001', bank='Co-operative Bank of Kenya'):
+    """SilverLake's own payment details, as an admin enters them in Admin > M-Pesa (Daraja) >
+    Where payments go - nothing is hardcoded any more."""
+    from .models import MpesaSettings
+
+    row = MpesaSettings.load()
+    row.pay_to_bank, row.paybill_number, row.account_number, row.bank_name = True, paybill, account, bank
+    row.save()
+    return row
+
+
 def callback_body(checkout_request_id, result_code=0, receipt='NLJ7RT61SV'):
     body = {
         'Body': {
@@ -2249,6 +2260,7 @@ class InvoiceTests(APITestCase):
             customer_phone='254712345678', customer_email='client@example.com',
         )
         self.staff = User.objects.create_user(username='invoice-staff@example.com', password='pass12345!', is_staff=True)
+        set_company_paybill()
 
     def _create(self, **data):
         self.client.force_authenticate(self.staff)
@@ -2459,6 +2471,7 @@ class StkRoutingTests(TestCase):
         return mock_post.call_args.kwargs['json']
 
     def test_pays_into_the_bank_account_when_enabled(self):
+        set_company_paybill()
         payload = self._push(True)
         self.assertEqual(payload['BusinessShortCode'], '600999')
         self.assertEqual(payload['PartyB'], '400200')
@@ -2507,10 +2520,12 @@ class MpesaSettingsTests(APITestCase):
         self.client.force_authenticate(org_admin)
         self.assertEqual(self.client.get(self.URL).status_code, 403)
 
-    def test_defaults_to_the_company_paybill(self):
+    def test_nothing_is_prefilled(self):
+        from .mpesa import payment_destination
+
         data = self.client.get(self.URL).data
-        self.assertEqual(data['paybill_number'], '400200')
-        self.assertEqual(data['account_number'], '01101465587001')
+        self.assertEqual((data['paybill_number'], data['account_number'], data['bank_name']), ('', '', ''))
+        self.assertEqual(payment_destination(), ('', ''))
         self.assertEqual(data['active_source'], 'env')
         self.assertTrue(data['is_enabled'])  # on by default - takes effect once keys pass the test
 
@@ -2671,7 +2686,13 @@ class PaymentConfigTests(APITestCase):
     def test_off_until_daraja_is_set_up_and_switched_on(self):
         data = self.client.get('/api/payment-config/').data
         self.assertFalse(data['mpesa_prompts'])
-        self.assertEqual((data['paybill_number'], data['paybill_account']), ('400200', '01101465587001'))
+        self.assertEqual((data['paybill_number'], data['paybill_account']), ('', ''))  # nothing hardcoded
+
+    def test_shows_what_the_admin_entered(self):
+        set_company_paybill('247247', '1234567890', 'Equity Bank')
+        data = self.client.get('/api/payment-config/').data
+        self.assertEqual((data['paybill_number'], data['paybill_account'], data['bank_name']),
+                         ('247247', '1234567890', 'Equity Bank'))
 
     def test_follows_the_admin_switch(self):
         from .models import MpesaSettings

@@ -29,9 +29,10 @@
           <h2 class="font-display text-xl font-bold text-foreground">2. Bookings &amp; Payment</h2>
           <p class="mt-3 leading-relaxed">
             A booking is only confirmed once a deposit of at least 30% of the total rental cost has been received. The
-            remaining balance is due before or at pickup. Payments are currently accepted via bank transfer -
-            Co-operative Bank of Kenya, Paybill 400200, Account: 01101465587001 - payable via M-Pesa or directly from
-            your own bank; a driver may also accept cash or a card payment in person for an assigned trip. Self-serve
+            remaining balance is due before or at pickup. Payments are accepted by M-Pesa, or to the Paybill and account
+            shown on the payment page - payable via M-Pesa or directly from your own bank. For a vehicle listed by a
+            partner company or driver, payment goes directly to that owner. A driver may also accept cash or a card
+            payment in person for an assigned trip. Self-serve
             online card payments will be enabled in future. Prices are quoted in Kenyan Shillings (KES) and may change
             without notice for future bookings, but not for a booking you have already confirmed with a deposit.
           </p>

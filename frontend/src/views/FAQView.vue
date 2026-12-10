@@ -15,7 +15,7 @@ const faqs = [
   {
     question: 'What payment methods does SilverLake Car Rentals accept?',
     answer:
-      'Bookings can be paid via M-Pesa or bank transfer to Co-operative Bank of Kenya (Paybill 400200, Account No. 01101465587001) - use your name and booking number as the reference so payment can be matched. Refunds are sent back to the M-Pesa number used for payment within 5-7 business days.',
+      "Bookings are paid by M-Pesa - you'll get a PIN prompt on your phone - or from the M-Pesa menu or your bank to the Paybill and account shown when you pay. Cars listed by a partner company or driver are paid to that owner directly; the payment page always shows exactly where your money goes. Refunds are sent back to the M-Pesa number used for payment within 5-7 business days.",
   },
   {
     question: 'Can I cancel a self-drive booking and get a refund?',

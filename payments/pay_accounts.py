@@ -79,8 +79,8 @@ def platform_destination():
     # SilverLake's manual payment details are always its bank account through the bank's
     # Paybill (mpesa.payment_destination); prompts follow the admin's pay-to-bank setting.
     paybill, account = mpesa.payment_destination()
-    bank_name = 'Co-operative Bank of Kenya' if paybill == '400200' else ''
-    return Destination(kind=PayAccountKind.BANK, paybill_number=paybill, account_number=account, bank_name=bank_name)
+    kind = PayAccountKind.BANK if account else PayAccountKind.PAYBILL
+    return Destination(kind=kind, paybill_number=paybill, account_number=account, bank_name=mpesa.payment_bank_name())
 
 
 def booking_destination(booking):
@@ -138,6 +138,11 @@ def clean_details(kind, data):
     return out
 
 
+# Shown wherever SilverLake's own Paybill would appear before an admin has entered it in
+# Admin > M-Pesa (Daraja) > Where payments go.
+NOT_SET_UP = "Payment details aren't set up yet - please contact SilverLake to pay."
+
+
 def manual_instructions(destination):
     """How to pay this destination from the M-Pesa menu, as one plain sentence."""
     d = destination
@@ -147,5 +152,7 @@ def manual_instructions(destination):
     if d.kind == PayAccountKind.PHONE:
         local = '0' + d.phone_number[3:] if d.phone_number.startswith('254') else d.phone_number
         return f'On M-Pesa, choose Send Money to {local}{to}.'
+    if not d.paybill_number:
+        return NOT_SET_UP
     account = f', Account No. {d.account_number}' if d.account_number else ''
     return f'On M-Pesa, choose Lipa na M-Pesa > Pay Bill: Paybill {d.paybill_number}{account}{to}.'
