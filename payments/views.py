@@ -370,8 +370,14 @@ def token_stk_push(request, token):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
 
+    from .invoices import InvoiceError, normalize_phone
+
     try:
-        payment, result = initiate_stk_push_payment(booking, data['phone_number'], data['amount'])
+        phone = normalize_phone(data.get('phone_number') or booking.customer_phone)
+    except InvoiceError as exc:
+        return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        payment, result = initiate_stk_push_payment(booking, phone, data['amount'])
     except PaymentValidationError as exc:
         return Response({'detail': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -462,7 +468,7 @@ def token_payment_status(request, token, payment_id):
     payment = get_object_or_404(Payment, pk=payment_id, booking=booking)
     check_while_polling(payment)
     payment.refresh_from_db()
-    return Response({'status': payment.status})
+    return Response({'status': payment.status, 'receipt': payment.mpesa_receipt_number})
 
 
 token_payment_status.cls.throttle_scope = 'token-payment-view'

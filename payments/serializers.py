@@ -80,8 +80,9 @@ class DeclareBankTransferRequestSerializer(serializers.Serializer):
 
 class TokenStkPushRequestSerializer(serializers.Serializer):
     """Same as StkPushRequestSerializer but without `booking` - the booking is already
-    resolved from the URL's customer_token, so there's nothing to look up or trust from the body."""
-    phone_number = serializers.CharField(help_text='M-Pesa number in 2547XXXXXXXX format')
+    resolved from the URL's customer_token, so there's nothing to look up or trust from the body.
+    Left blank, the prompt goes to the phone on the booking (shown masked on the page)."""
+    phone_number = serializers.CharField(required=False, allow_blank=True, help_text='M-Pesa number; blank = the booking phone')
     amount = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal('0.01'))
 
 
@@ -97,13 +98,14 @@ class PublicBookingPaymentSerializer(serializers.ModelSerializer):
     is_deposit_paid = serializers.BooleanField(read_only=True)
     pending_payments = serializers.SerializerMethodField()
     payment_destination = serializers.SerializerMethodField()
+    phone_masked = serializers.SerializerMethodField()
 
     class Meta:
         model = Booking
         fields = [
             'id', 'vehicle_name', 'driver_name', 'driver_cash_enabled', 'customer_name', 'start_date', 'end_date',
             'total_amount', 'amount_paid', 'balance_due', 'deposit_amount', 'is_deposit_paid', 'status',
-            'source', 'pending_payments', 'payment_destination',
+            'source', 'pending_payments', 'payment_destination', 'phone_masked',
         ]
 
     def get_driver_name(self, obj):
@@ -113,6 +115,13 @@ class PublicBookingPaymentSerializer(serializers.ModelSerializer):
         from .pay_accounts import booking_destination
 
         return booking_destination(obj).as_dict()
+
+    def get_phone_masked(self, obj):
+        # Pay now can prompt this number without the page ever showing it in full.
+        from .invoices import masked_phone
+        from .services import _normalize_mpesa_phone
+
+        return masked_phone(_normalize_mpesa_phone(obj.customer_phone))
 
     def get_driver_cash_enabled(self, obj):
         return obj.driver.cash_payments_enabled if obj.driver else True

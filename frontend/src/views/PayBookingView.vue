@@ -4,6 +4,9 @@ import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
 import PaymentDetails from '../components/PaymentDetails.vue'
+import MpesaWaiting from '../components/payments/MpesaWaiting.vue'
+import PayeeLine from '../components/payments/PayeeLine.vue'
+import PaymentSuccess from '../components/payments/PaymentSuccess.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { describeDestination, platformDestination } from '../utils/paymentDestination'
@@ -23,7 +26,12 @@ const primaryMethod = computed(() => (promptsAvailable.value ? 'mpesa' : 'bank_t
 const loading = ref(true)
 const loadError = ref('')
 
-const phoneNumber = ref('')
+const phoneNumber = ref('') // blank = the phone on the booking (shown masked)
+const editingPhone = ref(false)
+const mpesaReceipt = ref('')
+const paidAmount = ref(0)
+const receiptUrl = computed(() => `${import.meta.env.VITE_API_BASE_URL}/pay/${route.params.token}/receipt/`)
+const promptPhoneLabel = computed(() => phoneNumber.value || booking.value?.phone_masked || 'your phone')
 const payOption = ref('deposit') // 'deposit' | 'full'
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'cash' | 'bank_transfer'
 // The switch loads after the page: move a client still on the old default to the new one.
@@ -41,7 +49,6 @@ const cashAcknowledged = ref(false)
 const declaringCash = ref(false)
 const cashError = ref('')
 
-const bankTransferAcknowledged = ref(false)
 const bankTransferReference = ref('')
 const declaringBankTransfer = ref(false)
 const bankTransferError = ref('')
@@ -83,6 +90,16 @@ const amountToPay = computed(() => {
   if (!booking.value) return 0
   return payOption.value === 'full' ? Number(booking.value.balance_due) : Number(booking.value.deposit_amount)
 })
+const balanceAfter = computed(() =>
+  booking.value ? Math.max(0, Number(booking.value.balance_due) - amountToPay.value) : 0,
+)
+
+function payByHandInstead() {
+  stopPolling()
+  requested.value = false
+  paymentOutcome.value = null
+  paymentMethod.value = 'bank_transfer'
+}
 
 // ── Payment status polling ──────────────────────────────────────────────────
 let pollTimer = null
@@ -103,6 +120,7 @@ function startPolling(paymentId) {
       const { data } = await apiClient.get(`/pay/${route.params.token}/payments/${paymentId}/`)
       if (data.status === 'successful') {
         stopPolling()
+        mpesaReceipt.value = data.receipt || ''
         paymentOutcome.value = 'successful'
         loadBooking()
       } else if (data.status === 'failed') {
@@ -127,12 +145,15 @@ async function payWithMpesa() {
   submitting.value = true
   error.value = ''
   try {
+    paidAmount.value = amountToPay.value
     const { data } = await apiClient.post(`/pay/${route.params.token}/stk-push/`, {
       phone_number: phoneNumber.value,
       amount: amountToPay.value,
     })
     paymentOutcome.value = null
     requested.value = true
+    // The waiting screen is much shorter than the form - bring it into view (see BookingView).
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     startPolling(data.payment_id)
   } catch (err) {
     error.value =
@@ -173,7 +194,6 @@ async function declareBankTransfer() {
       reference: bankTransferReference.value,
     })
     await loadBooking()
-    bankTransferAcknowledged.value = false
     bankTransferReference.value = ''
   } catch (err) {
     bankTransferError.value = err.response?.data?.detail || 'Could not record your bank transfer. Please try again.'
@@ -266,15 +286,17 @@ onMounted(loadBooking)
           class="mt-6 rounded-2xl border border-border-subtle bg-surface p-6 text-center shadow-sm"
         >
           <template v-if="paymentOutcome === 'successful'">
-            <div
-              class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-success"
-            >
-              <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h2 class="mt-4 font-display text-lg font-bold text-foreground">Payment Received</h2>
-            <p class="mt-2 text-sm text-foreground-muted">Thank you - your payment has been confirmed.</p>
+            <PaymentSuccess
+              :amount-label="`KES ${paidAmount.toLocaleString()}`"
+              :receipt="mpesaReceipt"
+              message="Thank you - your payment has been confirmed."
+              :next-steps="
+                booking.driver_name
+                  ? `${booking.driver_name} will contact you before pickup to confirm the time and place.`
+                  : 'SilverLake will be in touch to confirm your pickup.'
+              "
+              :download-href="receiptUrl"
+            />
           </template>
 
           <template v-else-if="paymentOutcome === 'failed'">
@@ -319,18 +341,12 @@ onMounted(loadBooking)
           </template>
 
           <template v-else>
-            <div
-              class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent-bg/10 text-accent-strong"
-            >
-              <svg class="h-7 w-7 animate-spin" fill="none" viewBox="0 0 24 24">
-                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
-                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
-              </svg>
-            </div>
-            <h2 class="mt-4 font-display text-lg font-bold text-foreground">Check Your Phone</h2>
-            <p class="mt-2 text-sm text-foreground-muted">
-              We've sent an M-Pesa prompt to {{ phoneNumber }}. Enter your PIN to complete payment.
-            </p>
+            <MpesaWaiting
+              :phone-label="promptPhoneLabel"
+              :amount-label="`KES ${paidAmount.toLocaleString()}`"
+              @resend="payWithMpesa"
+              @manual="payByHandInstead"
+            />
           </template>
         </div>
 
@@ -417,20 +433,10 @@ onMounted(loadBooking)
               </p>
             </div>
 
-            <div class="rounded-md border border-border bg-surface-2 p-3 text-sm text-foreground-secondary">
-              <label class="flex items-start gap-2">
-                <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
-                <span>
-                  I confirm I have sent KES {{ amountToPay.toLocaleString() }} to
-                  {{ describeDestination(destination).short }}.
-                </span>
-              </label>
-            </div>
-
             <p v-if="bankTransferError" class="text-sm text-danger">{{ bankTransferError }}</p>
 
             <button
-              :disabled="declaringBankTransfer || !bankTransferAcknowledged || bankTransferReference.trim().length < 4"
+              :disabled="declaringBankTransfer || bankTransferReference.trim().length < 4"
               class="w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
               @click="declareBankTransfer"
             >
@@ -443,20 +449,40 @@ onMounted(loadBooking)
           </template>
 
           <template v-else>
-            <div>
-              <label class="mb-1 block text-sm text-foreground-muted">M-Pesa Phone Number</label>
+            <p v-if="booking.phone_masked && !editingPhone" class="text-sm text-foreground-secondary">
+              We'll send the M-Pesa prompt to
+              <span class="font-semibold text-foreground">{{ booking.phone_masked }}</span>
+              &middot;
+              <button
+                type="button"
+                class="font-semibold text-accent hover:text-accent-strong"
+                @click="editingPhone = true"
+              >
+                Change
+              </button>
+            </p>
+            <div v-else>
+              <label class="mb-1 block text-sm text-foreground-muted">M-Pesa phone number</label>
               <PhoneInput v-model="phoneNumber" required />
             </div>
 
             <p v-if="error" class="text-sm text-danger">{{ error }}</p>
 
-            <button
-              :disabled="submitting || !phoneNumber"
-              class="w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
-              @click="payWithMpesa"
-            >
-              {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()} via M-Pesa` }}
-            </button>
+            <p class="text-sm text-foreground-secondary" data-testid="paying-now">
+              Paying now <span class="font-semibold text-foreground">KES {{ amountToPay.toLocaleString() }}</span>
+              of KES {{ Number(booking.total_amount).toLocaleString() }}
+              <span v-if="balanceAfter > 0">&middot; balance after: KES {{ balanceAfter.toLocaleString() }}</span>
+            </p>
+            <div>
+              <button
+                :disabled="submitting || (editingPhone && !phoneNumber) || (!booking.phone_masked && !phoneNumber)"
+                class="w-full rounded-md bg-accent-bg px-4 py-3 text-base font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
+                @click="payWithMpesa"
+              >
+                {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()}` }}
+              </button>
+              <PayeeLine :destination="destination" />
+            </div>
           </template>
 
           <!-- One screen, no tabs: the M-Pesa prompt is the way to pay; paying the same account by hand,

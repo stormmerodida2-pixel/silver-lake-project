@@ -6,6 +6,9 @@ import apiClient from '../api/client'
 import AddressAutocomplete from '../components/AddressAutocomplete.vue'
 import AvailabilityCalendar from '../components/AvailabilityCalendar.vue'
 import PaymentDetails from '../components/PaymentDetails.vue'
+import MpesaWaiting from '../components/payments/MpesaWaiting.vue'
+import PayeeLine from '../components/payments/PayeeLine.vue'
+import PaymentSuccess from '../components/payments/PaymentSuccess.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import VehiclePhotoPlaceholder from '../components/VehiclePhotoPlaceholder.vue'
 import { useAuthStore } from '../stores/auth'
@@ -92,7 +95,16 @@ const step = ref('form') // form -> confirmed -> paying
 const submitting = ref(false)
 const error = ref('')
 
-const bankTransferAcknowledged = ref(false)
+// Item 1 of the payment polish: the prompt goes to the account holder's own number by default,
+// shown masked with a "Change" link, so the usual payment is a single tap.
+const editingPhone = ref(false)
+function maskPhone(phone) {
+  const digits = (phone || '').replace(/\D/g, '')
+  const local = digits.startsWith('254') ? `0${digits.slice(3)}` : digits
+  return local.length >= 9 ? `${local.slice(0, 4)} ••• ${local.slice(-3)}` : local
+}
+const mpesaReceipt = ref('')
+const downloadingReceipt = ref(false)
 const bankTransferReference = ref('')
 const declaringBankTransfer = ref(false)
 const bankTransferError = ref('')
@@ -401,6 +413,38 @@ const amountToPay = computed(() => {
   if (!booking.value) return 0
   return payOption.value === 'full' ? Number(booking.value.balance_due) : Number(booking.value.deposit_amount)
 })
+const balanceAfter = computed(() =>
+  booking.value ? Math.max(0, Number(booking.value.balance_due) - amountToPay.value) : 0,
+)
+const nextSteps = computed(() =>
+  booking.value?.service_type === 'self_drive'
+    ? "Bring your driving licence and ID to pickup - we'll be in touch to confirm the handover."
+    : 'Your driver will contact you before pickup to confirm the time and place.',
+)
+
+async function downloadReceipt() {
+  downloadingReceipt.value = true
+  try {
+    const response = await apiClient.get(`/bookings/${booking.value.id}/receipt/`, { responseType: 'blob' })
+    const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `SilverLake-Receipt-${booking.value.id}.pdf`
+    link.click()
+    window.URL.revokeObjectURL(url)
+  } catch {
+    showToast('Could not download the receipt - find it later in My Bookings.', { icon: 'error' })
+  } finally {
+    downloadingReceipt.value = false
+  }
+}
+
+function payByHandInstead() {
+  stopPolling()
+  paymentOutcome.value = null
+  paymentMethod.value = 'bank_transfer'
+  step.value = 'confirmed'
+}
 
 async function submitBooking() {
   submitting.value = true
@@ -469,6 +513,7 @@ function startPolling(paymentId) {
       const { data } = await apiClient.get(`/payments/${paymentId}/`)
       if (data.status === 'successful') {
         stopPolling()
+        mpesaReceipt.value = data.mpesa_receipt_number || ''
         paymentOutcome.value = 'successful'
         trackEvent('purchase', {
           transaction_id: String(booking.value.id),
@@ -511,6 +556,9 @@ async function payWithMpesa() {
     })
     paymentOutcome.value = null
     step.value = 'paying'
+    // The waiting screen is much shorter than the form - bring it into view, or a phone user is
+    // left looking at the footer while their prompt arrives.
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     startPolling(data.payment_id)
   } catch (err) {
     error.value =
@@ -538,7 +586,6 @@ async function declareBankTransfer() {
     })
     const { data } = await apiClient.get(`/bookings/${booking.value.id}/`)
     booking.value = data
-    bankTransferAcknowledged.value = false
     bankTransferReference.value = ''
     showToast('Bank transfer recorded - awaiting verification')
   } catch (err) {
@@ -1051,11 +1098,25 @@ async function declareBankTransfer() {
               <p v-if="creditError" class="mt-2 text-sm text-danger">{{ creditError }}</p>
 
               <div v-if="paymentMethod === 'mpesa'" class="mt-5">
-                <label class="mb-1 block text-sm text-foreground-muted">M-Pesa number to charge</label>
-                <PhoneInput v-model="paymentPhone" required />
-                <p class="mt-1 text-xs text-foreground-subtle">
-                  This is charged to you, the account holder - it doesn't need to match the rider's own phone above.
+                <p v-if="paymentPhone && !editingPhone" class="text-sm text-foreground-secondary">
+                  We'll send the M-Pesa prompt to
+                  <span class="font-semibold text-foreground">{{ maskPhone(paymentPhone) }}</span>
+                  &middot;
+                  <button
+                    type="button"
+                    class="font-semibold text-accent hover:text-accent-strong"
+                    @click="editingPhone = true"
+                  >
+                    Change
+                  </button>
                 </p>
+                <template v-else>
+                  <label class="mb-1 block text-sm text-foreground-muted">M-Pesa number to charge</label>
+                  <PhoneInput v-model="paymentPhone" required />
+                  <p class="mt-1 text-xs text-foreground-subtle">
+                    This is charged to you, the account holder - it doesn't need to match the rider's own phone above.
+                  </p>
+                </template>
 
                 <p
                   v-if="error"
@@ -1076,13 +1137,20 @@ async function declareBankTransfer() {
                   </svg>
                   <span>{{ error }}</span>
                 </p>
+                <!-- The amount, right above the button, so nobody pays without seeing it. -->
+                <p class="mt-4 text-sm text-foreground-secondary" data-testid="paying-now">
+                  Paying now <span class="font-semibold text-foreground">KES {{ amountToPay.toLocaleString() }}</span>
+                  of KES {{ Number(booking?.total_amount || 0).toLocaleString() }}
+                  <span v-if="balanceAfter > 0">&middot; balance after: KES {{ balanceAfter.toLocaleString() }}</span>
+                </p>
                 <button
                   :disabled="submitting"
-                  class="mt-3 w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
+                  class="mt-2 w-full rounded-md bg-accent-bg px-4 py-3 text-base font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
                   @click="payWithMpesa"
                 >
-                  {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()} via M-Pesa` }}
+                  {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()}` }}
                 </button>
+                <PayeeLine :destination="destination" />
                 <!-- One screen, no tabs: the prompt is the way to pay; paying the same account by hand
                      (M-Pesa menu or bank) is the backup, a link away. -->
                 <button
@@ -1124,21 +1192,11 @@ async function declareBankTransfer() {
                   </p>
                 </div>
 
-                <div class="rounded-md border border-border bg-surface p-3 text-sm text-foreground-secondary">
-                  <label class="flex items-start gap-2">
-                    <input v-model="bankTransferAcknowledged" type="checkbox" class="mt-0.5" />
-                    <span
-                      >I confirm I have sent KES {{ amountToPay.toLocaleString() }} to
-                      {{ describeDestination(destination).short }}.</span
-                    >
-                  </label>
-                </div>
-
                 <p v-if="bankTransferError" class="text-sm text-danger">{{ bankTransferError }}</p>
 
                 <button
                   :disabled="
-                    declaringBankTransfer || !bankTransferAcknowledged || bankTransferReference.trim().length < 4
+                    declaringBankTransfer || bankTransferReference.trim().length < 4
                   "
                   class="w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
                   @click="declareBankTransfer"
@@ -1254,23 +1312,21 @@ async function declareBankTransfer() {
             class="rounded-2xl border border-border-subtle bg-surface p-6 text-center shadow-sm sm:p-8"
           >
             <template v-if="paymentOutcome === 'successful'">
-              <div
-                class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10 text-success"
+              <PaymentSuccess
+                :amount-label="`KES ${amountToPay.toLocaleString()}`"
+                :receipt="mpesaReceipt"
+                :message="`Booking #${booking?.id} is confirmed. We've sent a confirmation to your email if you gave us one.`"
+                :next-steps="nextSteps"
+                :downloading="downloadingReceipt"
+                @download="downloadReceipt"
               >
-                <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h2 class="mt-4 font-display text-xl font-bold text-foreground">Payment Received</h2>
-              <p class="mt-2 text-sm text-foreground-muted">
-                Booking #{{ booking?.id }} is confirmed. We've sent a confirmation to your email if you gave us one.
-              </p>
-              <RouterLink
-                to="/account/bookings"
-                class="mt-5 inline-block rounded-md bg-accent-bg px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent-bg-hover"
-              >
-                View My Bookings
-              </RouterLink>
+                <RouterLink
+                  to="/account/bookings"
+                  class="rounded-md bg-accent-bg px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent-bg-hover"
+                >
+                  View My Bookings
+                </RouterLink>
+              </PaymentSuccess>
             </template>
 
             <template v-else-if="paymentOutcome === 'failed'">
@@ -1319,20 +1375,12 @@ async function declareBankTransfer() {
             </template>
 
             <template v-else>
-              <div
-                class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-accent-bg/10 text-accent"
-              >
-                <svg class="h-7 w-7 animate-spin" fill="none" viewBox="0 0 24 24">
-                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" />
-                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
-                </svg>
-              </div>
-              <h2 class="mt-4 font-display text-xl font-bold text-foreground">Check Your Phone</h2>
-              <p class="mt-2 text-sm text-foreground-muted">
-                We've sent an M-Pesa prompt to {{ paymentPhone }}. Enter your PIN to complete payment for booking #{{
-                  booking?.id
-                }}.
-              </p>
+              <MpesaWaiting
+                :phone-label="maskPhone(paymentPhone)"
+                :amount-label="`KES ${amountToPay.toLocaleString()}`"
+                @resend="payWithMpesa"
+                @manual="payByHandInstead"
+              />
             </template>
           </div>
         </div>

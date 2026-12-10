@@ -145,7 +145,7 @@ class AdminInvoiceViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, view
         payment = get_object_or_404(Payment, pk=payment_id, invoice=invoice)
         check_while_polling(payment)
         payment.refresh_from_db()
-        return Response({'status': payment.status, 'balance_due': invoice.balance_due})
+        return Response({'status': payment.status, 'balance_due': invoice.balance_due, 'receipt': payment.mpesa_receipt_number})
 
     @action(detail=True, methods=['post'])
     def cancel(self, request, pk=None):
@@ -212,7 +212,7 @@ def public_invoice_payment_status(request, token, payment_id):
     payment = get_object_or_404(Payment, pk=payment_id, invoice=invoice)
     check_while_polling(payment)
     payment.refresh_from_db()
-    return Response({'status': payment.status, 'balance_due': invoice.balance_due})
+    return Response({'status': payment.status, 'balance_due': invoice.balance_due, 'receipt': payment.mpesa_receipt_number})
 
 
 public_invoice_payment_status.cls.throttle_scope = 'token-payment-view'
