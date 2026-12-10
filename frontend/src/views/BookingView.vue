@@ -13,7 +13,7 @@ import { useCatalogStore } from '../stores/catalog'
 import { trackEvent } from '../utils/analytics'
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { CARD_ENABLED, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
-import { describeDestination, manualMethodLabel, platformDestination } from '../utils/paymentDestination'
+import { describeDestination, platformDestination } from '../utils/paymentDestination'
 import { showToast } from '../utils/dialogs'
 import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
 
@@ -81,16 +81,6 @@ const booking = ref(null)
 const destination = computed(() => booking.value?.payment_destination || platformDestination(paybill.value))
 const promptsAvailable = computed(() => mpesaEnabled.value && destination.value.can_prompt)
 const primaryMethod = computed(() => (promptsAvailable.value ? 'mpesa' : 'bank_transfer'))
-const methodOptions = computed(() => [
-  ...(promptsAvailable.value ? ['mpesa'] : []),
-  'bank_transfer',
-  ...(CARD_ENABLED ? ['card'] : []),
-])
-const METHOD_LABELS = computed(() => ({
-  mpesa: 'Pay with M-Pesa',
-  bank_transfer: manualMethodLabel(destination.value, PAYBILL_METHOD_LABEL),
-  card: 'Card',
-}))
 
 const paymentMethod = ref(primaryMethod.value) // 'mpesa' | 'bank_transfer' | 'card'
 // The switch loads after the page: move a customer still on the old default to the new one.
@@ -1060,31 +1050,6 @@ async function declareBankTransfer() {
               </div>
               <p v-if="creditError" class="mt-2 text-sm text-danger">{{ creditError }}</p>
 
-              <!-- Shown only when there's a real choice (M-Pesa prompts and/or card switched on). -->
-              <label v-if="methodOptions.length > 1" class="mb-2 mt-5 block text-sm font-semibold text-foreground">
-                Payment method
-              </label>
-              <!-- Equal columns, side by side even on a phone; a long label wraps inside its own button. -->
-              <div
-                v-if="methodOptions.length > 1"
-                class="grid gap-1 rounded-lg border border-border bg-surface-2 p-1 sm:inline-grid"
-                :class="methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'"
-              >
-                <button
-                  v-for="method in methodOptions"
-                  :key="method"
-                  class="rounded-md px-2 py-1.5 text-center text-sm font-semibold leading-tight transition sm:px-4"
-                  :class="
-                    paymentMethod === method
-                      ? 'bg-page text-foreground shadow-sm'
-                      : 'text-foreground-subtle hover:text-foreground'
-                  "
-                  @click="paymentMethod = method"
-                >
-                  {{ METHOD_LABELS[method] }}
-                </button>
-              </div>
-
               <div v-if="paymentMethod === 'mpesa'" class="mt-5">
                 <label class="mb-1 block text-sm text-foreground-muted">M-Pesa number to charge</label>
                 <PhoneInput v-model="paymentPhone" required />
@@ -1118,9 +1083,26 @@ async function declareBankTransfer() {
                 >
                   {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()} via M-Pesa` }}
                 </button>
+                <!-- One screen, no tabs: the prompt is the way to pay; paying the same account by hand
+                     (M-Pesa menu or bank) is the backup, a link away. -->
+                <button
+                  type="button"
+                  class="mt-3 text-sm font-semibold text-accent hover:text-accent-strong"
+                  @click="paymentMethod = 'bank_transfer'"
+                >
+                  Paying from the M-Pesa menu or your bank instead?
+                </button>
               </div>
 
               <div v-else-if="paymentMethod === 'bank_transfer'" class="mt-5 space-y-3">
+                <button
+                  v-if="promptsAvailable"
+                  type="button"
+                  class="text-sm font-semibold text-accent hover:text-accent-strong"
+                  @click="paymentMethod = 'mpesa'"
+                >
+                  &larr; Get an M-Pesa prompt on your phone instead
+                </button>
                 <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
                   <PaymentDetails :destination="destination" />
                   <p class="mt-2 text-xs text-foreground-subtle">
@@ -1169,7 +1151,15 @@ async function declareBankTransfer() {
                 </button>
               </div>
 
-              <form v-else class="mt-5 space-y-3" @submit.prevent="submitCardPayment">
+              <button
+                v-if="CARD_ENABLED && paymentMethod !== 'card'"
+                type="button"
+                class="mt-3 block text-sm font-semibold text-accent hover:text-accent-strong"
+                @click="paymentMethod = 'card'"
+              >
+                Pay by card instead
+              </button>
+              <form v-else-if="paymentMethod === 'card'" class="mt-5 space-y-3" @submit.prevent="submitCardPayment">
                 <div>
                   <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-foreground-subtle"
                     >Card Number</label

@@ -22,6 +22,8 @@ const amount = ref('')
 const submitting = ref(false)
 const error = ref('')
 const outcome = ref('') // '' | 'waiting' | 'successful' | 'failed' | 'timeout'
+// The manual details are a backup a link away when the M-Pesa prompt is available.
+const showManual = ref(false)
 
 const MAX_POLL_ATTEMPTS = 30 // ~90s at 3s intervals
 let pollTimer = null
@@ -250,7 +252,18 @@ async function payNow() {
             </p>
           </section>
 
-          <section class="mt-6 rounded-xl border border-border-subtle bg-surface p-5 text-sm text-foreground-secondary">
+          <button
+            v-if="invoice.can_prompt && !showManual"
+            type="button"
+            class="mt-4 text-sm font-semibold text-accent hover:text-accent-strong"
+            @click="showManual = true"
+          >
+            Paying from the M-Pesa menu or your bank instead?
+          </button>
+          <section
+            v-else
+            class="mt-6 rounded-xl border border-border-subtle bg-surface p-5 text-sm text-foreground-secondary"
+          >
             <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-foreground-subtle">
               {{ invoice.can_prompt ? 'Or pay from the M-Pesa menu' : 'How to pay' }}
             </p>
