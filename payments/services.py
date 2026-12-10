@@ -33,18 +33,76 @@ CONCURRENT_UPDATE_MESSAGE = 'This booking is being updated by another request ri
 STALE_MPESA_PENDING_THRESHOLD = timedelta(minutes=5)
 
 
+# A prompt's callback normally lands within seconds. If it hasn't after STK_QUERY_AFTER, ask
+# Safaricom directly (mpesa.query_stk_status) instead of assuming it failed - a customer who paid
+# while the callback was lost (server restarting, network blip) must still show as paid. Only
+# after STK_GIVE_UP_AFTER with no outcome is it marked failed. The same timings as Rentipay.
+STK_QUERY_AFTER = timedelta(minutes=2)
+STK_GIVE_UP_AFTER = timedelta(hours=24)
+# How often one payment may be re-checked while a page is polling its status.
+STK_POLL_CHECK_EVERY = timedelta(seconds=15)
+
+
+def resolve_pending_mpesa_payment(payment):
+    """Asks Safaricom about one PENDING M-Pesa payment and applies the answer: paid (and the
+    booking confirmed if that covers the deposit), failed, or left pending. Never raises - a
+    Safaricom outage just means asking again later. Returns the payment's status."""
+    if payment.status != PaymentStatus.PENDING or payment.method != PaymentMethod.MPESA:
+        return payment.status
+    outcome = 'pending'
+    if payment.mpesa_checkout_request_id:
+        try:
+            outcome = mpesa.query_stk_status(payment.mpesa_checkout_request_id)
+        except mpesa.StkQueryError as exc:
+            logger.warning('STK status check failed for payment %s: %s', payment.pk, exc)
+    if outcome == 'pending':
+        if timezone.now() - payment.created_at <= STK_GIVE_UP_AFTER:
+            return payment.status
+        outcome = 'failed'
+    with transaction.atomic():
+        fresh = Payment.objects.select_for_update().get(pk=payment.pk)
+        if fresh.status != PaymentStatus.PENDING:
+            payment.refresh_from_db()
+            return payment.status  # the callback got there first
+        fresh.status = PaymentStatus.SUCCESSFUL if outcome == 'paid' else PaymentStatus.FAILED
+        fresh.save(update_fields=['status'])
+    if outcome == 'paid':
+        fresh.booking.confirm_if_deposit_met()
+    payment.refresh_from_db()
+    return payment.status
+
+
+def check_while_polling(payment):
+    """Called by the payment-status endpoints a page polls: once a prompt has waited
+    STK_POLL_CHECK_EVERY without a callback, ask Safaricom - at most once per that interval per
+    payment - so the customer sees "paid" in seconds even if the callback was lost."""
+    from django.core.cache import cache
+
+    if payment.status != PaymentStatus.PENDING or payment.method != PaymentMethod.MPESA:
+        return
+    if timezone.now() - payment.created_at < STK_POLL_CHECK_EVERY or not mpesa.prompts_configured():
+        return
+    if not cache.add(f'stk-poll-check:{payment.pk}', 1, int(STK_POLL_CHECK_EVERY.total_seconds())):
+        return
+    resolve_pending_mpesa_payment(payment)
+
+
 def expire_stale_mpesa_payments():
-    """Marks PENDING M-Pesa payments older than STALE_MPESA_PENDING_THRESHOLD as FAILED - the
-    actual data-hygiene counterpart to that threshold already being excluded from
-    _pending_payments_total (see that constant's own docstring for why elapsed time is the only
-    signal available). Shared by the expire_stale_mpesa_payments management command (for anyone
-    who wants to run this by hand, or via an external cron/Task Scheduler entry) and
-    payments.scheduler's in-process background sweep (see that module for why this project runs
-    it automatically rather than requiring one)."""
-    cutoff = timezone.now() - STALE_MPESA_PENDING_THRESHOLD
-    return Payment.objects.filter(
-        method=PaymentMethod.MPESA, status=PaymentStatus.PENDING, created_at__lt=cutoff,
-    ).update(status=PaymentStatus.FAILED)
+    """Resolves PENDING M-Pesa prompts whose callback never came. With Daraja configured, each one
+    pending longer than STK_QUERY_AFTER is checked with Safaricom (resolve_pending_mpesa_payment);
+    without it there's no way to ask, so - as before - anything pending longer than
+    STALE_MPESA_PENDING_THRESHOLD is marked FAILED (a late callback still marks it paid). Shared by
+    the expire_stale_mpesa_payments management command and payments.scheduler's background sweep.
+    Returns how many were marked failed."""
+    now = timezone.now()
+    pending = Payment.objects.filter(method=PaymentMethod.MPESA, status=PaymentStatus.PENDING)
+    if not mpesa.prompts_configured():
+        return pending.filter(created_at__lt=now - STALE_MPESA_PENDING_THRESHOLD).update(status=PaymentStatus.FAILED)
+    failed = 0
+    for payment in pending.filter(created_at__lt=now - STK_QUERY_AFTER).select_related('booking'):
+        if resolve_pending_mpesa_payment(payment) == PaymentStatus.FAILED:
+            failed += 1
+    return failed
 
 
 # Mirrors payments.views.REMINDER_COOLDOWN - kept as its own constant rather than imported from

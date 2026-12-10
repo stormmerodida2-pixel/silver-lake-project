@@ -21,7 +21,6 @@ const form = reactive({
   consumer_key: '',
   consumer_secret: '',
   passkey: '',
-  callback_url: '',
   pay_to_bank: true,
   paybill_number: '',
   account_number: '',
@@ -42,7 +41,6 @@ function apply(data) {
     consumer_key: '',
     consumer_secret: '',
     passkey: '',
-    callback_url: data.callback_url,
     pay_to_bank: data.pay_to_bank,
     paybill_number: data.paybill_number,
     account_number: data.account_number,
@@ -190,6 +188,7 @@ onMounted(load)
           <div class="mt-4 grid gap-4 sm:grid-cols-2">
             <label class="block text-sm text-foreground-secondary">
               Environment
+              <span v-if="errors.environment" class="block text-xs text-danger">{{ errors.environment }}</span>
               <select v-model="form.environment" :class="inputClass">
                 <option value="sandbox">Sandbox (testing)</option>
                 <option value="production">Production (live money)</option>
@@ -229,27 +228,11 @@ onMounted(load)
                 :class="inputClass"
               />
             </label>
-            <label class="block text-sm text-foreground-secondary sm:col-span-2">
-              Callback address
-              <input
-                v-model="form.callback_url"
-                type="url"
-                :placeholder="state.suggested_callback_url"
-                :class="inputClass"
-              />
-              <span v-if="errors.callback_url" class="text-xs text-danger">{{ errors.callback_url }}</span>
-              <span v-else class="text-xs text-foreground-subtle">
-                Where Safaricom reports each payment. Usually
-                <button
-                  type="button"
-                  class="font-semibold text-accent hover:text-accent-strong"
-                  @click="form.callback_url = state.suggested_callback_url"
-                >
-                  {{ state.suggested_callback_url }}</button
-                >. Must be public HTTPS in production.
-              </span>
-            </label>
           </div>
+          <p class="mt-4 text-xs text-foreground-subtle" data-testid="callback-address">
+            Safaricom reports payments to <span class="font-mono">{{ state.callback_url }}</span> - set automatically
+            from this site's address.
+          </p>
         </section>
 
         <!-- Destination -->

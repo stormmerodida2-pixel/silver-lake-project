@@ -195,6 +195,46 @@ def initiate_stk_push(phone_number, amount, account_reference, transaction_desc,
     return response.json()
 
 
+# Daraja's "The transaction is being processed" error on a status check - the customer may still
+# be entering their PIN. Not an outcome: ask again later. (Rentipay saw this live.)
+STK_STILL_PROCESSING = '500.001.1001'
+
+
+class StkQueryError(Exception):
+    """Safaricom couldn't be asked, or gave an answer that isn't an outcome."""
+
+
+def query_stk_status(checkout_request_id, cfg=None):
+    """Asks Safaricom what happened to a prompt whose callback hasn't arrived - the same check
+    Rentipay runs. Returns 'paid', 'failed' or 'pending'; raises StkQueryError if it can't ask.
+    Must use the keys of the short code that sent the prompt (the active ones)."""
+    cfg = cfg or active_config()
+    if not cfg.can_prompt():
+        raise StkQueryError('M-Pesa prompts are not configured.')
+    timestamp = datetime.now().strftime('%Y%m%d%H%M%S')
+    password = base64.b64encode(f'{cfg.shortcode}{cfg.passkey}{timestamp}'.encode()).decode()
+    try:
+        response = requests.post(
+            f'{cfg.base_url}/mpesa/stkpushquery/v1/query',
+            json={'BusinessShortCode': cfg.shortcode, 'Password': password, 'Timestamp': timestamp,
+                  'CheckoutRequestID': checkout_request_id},
+            headers={'Authorization': f'Bearer {get_access_token(cfg)}'},
+            timeout=15,
+        )
+        data = response.json()
+    except (requests.RequestException, ValueError) as exc:
+        raise StkQueryError(f'Could not reach Safaricom: {exc}') from exc
+    if response.status_code != 200 or str(data.get('ResponseCode', '0')) != '0':
+        if str(data.get('errorCode', '')) == STK_STILL_PROCESSING:
+            return 'pending'
+        raise StkQueryError(data.get('errorMessage') or data.get('ResponseDescription') or response.text)
+    result_code = int(data.get('ResultCode', -1))
+    # 4999 "The transaction is still under processing" on a status check means wait, not fail.
+    if result_code == 4999 and 'processing' in (data.get('ResultDesc') or '').lower():
+        return 'pending'
+    return 'paid' if result_code == 0 else 'failed'
+
+
 def initiate_b2c_payment(phone_number, amount, remarks, occasion=''):
     """Business-to-Customer disbursement - SilverLake paying a driver/FleetPartner their share of
     a booking straight to their M-Pesa number, instead of a staff member wiring it by hand and

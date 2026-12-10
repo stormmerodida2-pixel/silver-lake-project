@@ -19,7 +19,7 @@ from .models import MpesaSettings
 logger = logging.getLogger(__name__)
 
 SECRET_FIELDS = ('consumer_key', 'consumer_secret', 'passkey')
-PLAIN_FIELDS = ('environment', 'shortcode', 'callback_url', 'pay_to_bank', 'paybill_number', 'account_number')
+PLAIN_FIELDS = ('environment', 'shortcode', 'pay_to_bank', 'paybill_number', 'account_number')
 # Kenyan bank account numbers run to 16 digits; M-Pesa carried a 13-digit one whole on Rentipay.
 ACCOUNT_NUMBER_MAX = 20
 
@@ -29,8 +29,22 @@ def _masked(value):
     return f'…{value[-4:]}' if value and len(value) > 8 else ('set' if value else '')
 
 
-def _suggested_callback_url(request):
-    return request.build_absolute_uri('/api/payments/mpesa/callback/')
+def _callback_url(request):
+    """Where Safaricom reports payments - worked out from this server's own public address, like
+    Rentipay (admins never type it): MPESA_CALLBACK_URL if the server sets one, else the address the
+    admin reached this page through. Behind nginx that's the public https:// host - production
+    settings trust X-Forwarded-Proto and nginx forwards Host."""
+    from decouple import config
+
+    return config('MPESA_CALLBACK_URL', default='').strip() or request.build_absolute_uri('/api/payments/mpesa/callback/')
+
+
+def refresh_callback_url(row, request):
+    """Keeps the saved callback address current - called before every test."""
+    url = _callback_url(request)
+    if row.callback_url != url:
+        row.callback_url = url
+        row.save(update_fields=['callback_url'])
 
 
 def _data(row, request):
@@ -41,8 +55,7 @@ def _data(row, request):
         'consumer_key_hint': _masked(row.consumer_key),
         'consumer_secret_set': bool(row.consumer_secret),
         'passkey_set': bool(row.passkey),
-        'callback_url': row.callback_url,
-        'suggested_callback_url': _suggested_callback_url(request),
+        'callback_url': row.callback_url or _callback_url(request),
         'pay_to_bank': row.pay_to_bank,
         'paybill_number': row.paybill_number,
         'account_number': row.account_number,
@@ -66,11 +79,11 @@ def _validate(row, turning_on=False):
         errors['environment'] = 'Choose sandbox or production.'
     if row.shortcode and not re.fullmatch(r'\d{5,7}', row.shortcode):
         errors['shortcode'] = 'The short code is 5 to 7 digits.'
-    if row.callback_url:
-        if not row.callback_url.startswith('https://') and row.environment == 'production':
-            errors['callback_url'] = 'Safaricom only calls HTTPS addresses in production.'
-        elif not re.match(r'^https?://', row.callback_url):
-            errors['callback_url'] = 'Enter the full address, starting with https://'
+    if row.environment == 'production' and not row.callback_url.startswith('https://'):
+        errors['environment'] = (
+            f"Safaricom only reports live payments to HTTPS addresses, and this server's address is "
+            f'{row.callback_url}. Use the live https:// site, or set MPESA_CALLBACK_URL on the server.'
+        )
     if row.pay_to_bank:
         if not re.fullmatch(r'\d{5,7}', row.paybill_number or ''):
             errors['paybill_number'] = "Enter the bank's Paybill number, e.g. 400200."
@@ -119,6 +132,7 @@ class AdminMpesaSettingsView(APIView):
             row.last_test_ok = False
             row.last_tested_at = None
             row.last_error = ''
+        row.callback_url = _callback_url(request)
         errors = _validate(row, turning_on='is_enabled' in changed and row.is_enabled)
         if errors:
             return Response(errors, status=status.HTTP_400_BAD_REQUEST)
@@ -138,6 +152,7 @@ class AdminMpesaTestConnectionView(APIView):
 
     def post(self, request):
         row = MpesaSettings.load()
+        refresh_callback_url(row, request)
         if not (row.consumer_key and row.consumer_secret):
             return Response({'detail': 'Save the consumer key and secret first.'}, status=status.HTTP_400_BAD_REQUEST)
         row.last_tested_at = timezone.now()
@@ -169,6 +184,7 @@ class AdminMpesaTestPromptView(APIView):
         from .invoices import InvoiceError, normalize_phone
 
         row = MpesaSettings.load()
+        refresh_callback_url(row, request)
         cfg = mpesa.admin_config(row)
         cfg.enabled = True  # a test is allowed before switching prompts on for clients
         if not cfg.can_prompt():
