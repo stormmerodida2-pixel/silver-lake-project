@@ -2486,6 +2486,9 @@ class MpesaSettingsTests(APITestCase):
     def setUp(self):
         self.super = User.objects.create_superuser(username='daraja-super@example.com', password='pass12345!')
         self.client.force_authenticate(self.super)
+        # As on the live site behind nginx: the admin reaches the page over https.
+        generic = self.client.generic
+        self.client.generic = lambda *args, **kwargs: generic(*args, **{'secure': True, **kwargs})
 
     def _save(self, **extra):
         return self.client.patch(self.URL, {**self.KEYS, **extra}, format='json')
@@ -2537,10 +2540,25 @@ class MpesaSettingsTests(APITestCase):
         self.assertEqual(MpesaSettings.load().consumer_secret, 'cs-live-secret')
 
     def test_bad_values_are_refused(self):
-        response = self._save(paybill_number='40-02', callback_url='http://insecure.example/cb/')
+        response = self._save(paybill_number='40-02')
         self.assertEqual(response.status_code, 400)
         self.assertIn('paybill_number', response.data)
-        self.assertIn('callback_url', response.data)
+
+    def test_callback_address_is_worked_out_not_typed(self):
+        from .models import MpesaSettings
+
+        self._save(callback_url='https://ignored.example/cb/')  # no longer a field
+        self.assertEqual(MpesaSettings.load().callback_url, 'https://testserver/api/payments/mpesa/callback/')
+        with patch('decouple.config', side_effect=lambda name, default=None, cast=None:
+                   'https://api.silverlake.example/api/payments/mpesa/callback/'
+                   if name == 'MPESA_CALLBACK_URL' else default):
+            self._save()
+        self.assertEqual(MpesaSettings.load().callback_url, 'https://api.silverlake.example/api/payments/mpesa/callback/')
+
+    def test_production_needs_an_https_server(self):
+        response = self.client.patch(self.URL, self.KEYS, format='json', secure=False)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('HTTPS', response.data['environment'])
 
     def test_cannot_switch_back_on_until_complete(self):
         self.client.patch(self.URL, {'is_enabled': False}, format='json')
@@ -3042,3 +3060,144 @@ class PlatformFeeInvoiceTests(APITestCase):
         self.assertEqual(paid.data['status'], 'paid')
         self.client.force_authenticate(self.driver_user)
         self.assertEqual([r['owner_name'] for r in self.client.get('/api/driver/platform-fees/').data], ['Fee Driver'])
+
+
+
+class StkStatusCheckTests(APITestCase):
+    """A prompt whose callback never arrives is checked with Safaricom (mpesa.query_stk_status)
+    instead of being assumed failed - the Rentipay behaviour."""
+
+    def setUp(self):
+        driver = Driver.objects.create(full_name='Query Driver', is_active=True)
+        vehicle = make_vehicle(driver=driver, price_per_day=Decimal('1000'))
+        self.customer = User.objects.create_user(username='query-client@example.com', password='pass12345!')
+        self.booking = make_booking(self.customer, vehicle, driver=driver, status=BookingStatus.PENDING)
+
+    def _pending(self, minutes_old, checkout='ws_CO_query'):
+        payment = Payment.objects.create(booking=self.booking, method=PaymentMethod.MPESA,
+                                         amount=self.booking.deposit_amount, mpesa_checkout_request_id=checkout)
+        Payment.objects.filter(pk=payment.pk).update(created_at=timezone.now() - timedelta(minutes=minutes_old))
+        payment.refresh_from_db()
+        return payment
+
+    @patch('payments.services.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.query_stk_status', return_value='paid')
+    def test_a_lost_callback_still_ends_up_paid(self, mock_query, _configured):
+        from .services import expire_stale_mpesa_payments
+
+        payment = self._pending(minutes_old=10)
+        self.assertEqual(expire_stale_mpesa_payments(), 0)
+        payment.refresh_from_db()
+        self.booking.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.SUCCESSFUL)
+        self.assertEqual(self.booking.status, BookingStatus.CONFIRMED)
+        mock_query.assert_called_once_with('ws_CO_query')
+
+    @patch('payments.services.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.query_stk_status', return_value='pending')
+    def test_still_processing_waits_then_gives_up_after_a_day(self, _query, _configured):
+        from .services import expire_stale_mpesa_payments
+
+        recent = self._pending(minutes_old=10)
+        old = self._pending(minutes_old=25 * 60, checkout='ws_CO_old')
+        self.assertEqual(expire_stale_mpesa_payments(), 1)
+        recent.refresh_from_db()
+        old.refresh_from_db()
+        self.assertEqual(recent.status, PaymentStatus.PENDING)
+        self.assertEqual(old.status, PaymentStatus.FAILED)
+
+    @patch('payments.services.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.query_stk_status', return_value='failed')
+    def test_cancelled_prompts_are_marked_failed(self, _query, _configured):
+        from .services import expire_stale_mpesa_payments
+
+        payment = self._pending(minutes_old=10)
+        expire_stale_mpesa_payments()
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.FAILED)
+
+    @patch('payments.services.mpesa.prompts_configured', return_value=True)
+    @patch('payments.services.mpesa.query_stk_status', return_value='paid')
+    def test_the_polling_page_asks_safaricom_too(self, mock_query, _configured):
+        from django.core.cache import cache
+
+        cache.clear()
+        payment = self._pending(minutes_old=1)
+        response = self.client.get(f'/api/pay/{self.booking.customer_token}/payments/{payment.pk}/')
+        self.assertEqual(response.data['status'], PaymentStatus.SUCCESSFUL)
+        mock_query.assert_called_once()
+
+    def test_without_daraja_it_falls_back_to_the_old_timeout(self):
+        from .services import expire_stale_mpesa_payments
+
+        payment = self._pending(minutes_old=10)
+        self.assertEqual(expire_stale_mpesa_payments(), 1)
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.FAILED)
+
+    def test_query_reads_safaricoms_answers(self):
+        from . import mpesa
+
+        cfg = mpesa.DarajaConfig(source='admin', environment='sandbox', consumer_key='k', consumer_secret='s',
+                                 shortcode='174379', passkey='p', callback_url='https://x.example/cb',
+                                 callback_secret='z', pay_to_bank=False, paybill_number='', account_number='')
+
+        def answer(status_code, body):
+            response = type('R', (), {'status_code': status_code, 'json': lambda self: body, 'text': ''})()
+            return patch('payments.mpesa.requests.post', return_value=response)
+
+        with patch('payments.mpesa.get_access_token', return_value='t'):
+            with answer(200, {'ResponseCode': '0', 'ResultCode': '0'}):
+                self.assertEqual(mpesa.query_stk_status('ws', cfg), 'paid')
+            with answer(200, {'ResponseCode': '0', 'ResultCode': '1032', 'ResultDesc': 'Request cancelled by user'}):
+                self.assertEqual(mpesa.query_stk_status('ws', cfg), 'failed')
+            with answer(200, {'ResponseCode': '0', 'ResultCode': '4999',
+                              'ResultDesc': 'The transaction is still under processing'}):
+                self.assertEqual(mpesa.query_stk_status('ws', cfg), 'pending')
+            with answer(500, {'errorCode': '500.001.1001', 'errorMessage': 'The transaction is being processed'}):
+                self.assertEqual(mpesa.query_stk_status('ws', cfg), 'pending')
+            with answer(400, {'errorCode': '400.002.02', 'errorMessage': 'Bad Request'}):
+                with self.assertRaises(mpesa.StkQueryError):
+                    mpesa.query_stk_status('ws', cfg)
+
+
+
+class FeePaymentStatusCheckTests(APITestCase):
+    """Owners' fee prompts get the same "ask Safaricom when the callback is late" treatment."""
+
+    def setUp(self):
+        partner = FleetPartner.objects.create(name='Check Fleet', platform_fee_percent=Decimal('10'))
+        from .models import PlatformFeeInvoice
+
+        self.invoice = PlatformFeeInvoice.objects.create(organization=partner, period=timezone.localdate().replace(day=1),
+                                                         amount=Decimal('500'), due_date=timezone.localdate())
+
+    def _pending(self, minutes_old):
+        from .models import PlatformFeePayment
+
+        payment = PlatformFeePayment.objects.create(invoice=self.invoice, method='mpesa', amount=Decimal('500'),
+                                                    mpesa_checkout_request_id='ws_fee_q')
+        PlatformFeePayment.objects.filter(pk=payment.pk).update(created_at=timezone.now() - timedelta(minutes=minutes_old))
+        return payment
+
+    @patch('payments.platform_fees.mpesa.prompts_configured', return_value=True)
+    @patch('payments.platform_fees.mpesa.query_stk_status', return_value='paid')
+    def test_sweep_marks_a_late_fee_payment_paid(self, _query, _configured):
+        from .platform_fees import check_pending_fee_payments
+
+        payment = self._pending(minutes_old=10)
+        check_pending_fee_payments()
+        payment.refresh_from_db()
+        self.invoice.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.SUCCESSFUL)
+        self.assertEqual(self.invoice.status, 'paid')
+
+    @patch('payments.platform_fees.mpesa.prompts_configured', return_value=True)
+    @patch('payments.platform_fees.mpesa.query_stk_status', return_value='pending')
+    def test_gives_up_after_a_day(self, _query, _configured):
+        from .platform_fees import check_pending_fee_payments
+
+        payment = self._pending(minutes_old=25 * 60)
+        check_pending_fee_payments()
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, PaymentStatus.FAILED)

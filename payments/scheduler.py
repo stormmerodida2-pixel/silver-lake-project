@@ -195,10 +195,11 @@ def _sweep_loop():
             _record_sweep_failure('Stale support ticket escalation sweep failed')
 
         try:
-            from .platform_fees import remind_unpaid, run_monthly_billing
+            from .platform_fees import check_pending_fee_payments, remind_unpaid, run_monthly_billing
 
             run_monthly_billing()  # bills last month on the 1st; idempotent per owner
             remind_unpaid()
+            check_pending_fee_payments()  # fee prompts whose callback never came
         except Exception:
             _record_sweep_failure('Platform fee billing/reminder sweep failed')
 

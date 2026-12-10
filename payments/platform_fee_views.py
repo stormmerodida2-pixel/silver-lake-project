@@ -75,6 +75,7 @@ class _FeeInvoiceMixin:
     def payment_status(self, request, pk=None, payment_id=None):
         invoice = self.get_object()
         payment = get_object_or_404(invoice.payments, pk=payment_id)
+        platform_fees.check_fee_payment_while_polling(payment)
         return Response({'status': payment.status, 'balance_due': invoice.balance_due})
 
 

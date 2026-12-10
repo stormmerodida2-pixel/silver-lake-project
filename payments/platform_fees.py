@@ -267,3 +267,54 @@ def apply_callback(checkout_request_id, result_code, receipt=''):
     payment.save(update_fields=['status', 'mpesa_receipt_number'])
     return True
 
+
+
+def resolve_pending_fee_payment(payment):
+    """Same as services.resolve_pending_mpesa_payment, for an owner's fee prompt: asks Safaricom
+    once the callback is late, gives up after STK_GIVE_UP_AFTER. Never raises."""
+    from .services import STK_GIVE_UP_AFTER
+
+    if payment.status != PaymentStatus.PENDING or payment.method != 'mpesa':
+        return payment.status
+    outcome = 'pending'
+    if payment.mpesa_checkout_request_id:
+        try:
+            outcome = mpesa.query_stk_status(payment.mpesa_checkout_request_id)
+        except mpesa.StkQueryError as exc:
+            logger.warning('STK status check failed for fee payment %s: %s', payment.pk, exc)
+    if outcome == 'pending':
+        if timezone.now() - payment.created_at <= STK_GIVE_UP_AFTER:
+            return payment.status
+        outcome = 'failed'
+    # Only if still pending - if the callback got there first, its answer stands.
+    PlatformFeePayment.objects.filter(pk=payment.pk, status=PaymentStatus.PENDING).update(
+        status=PaymentStatus.SUCCESSFUL if outcome == 'paid' else PaymentStatus.FAILED,
+    )
+    payment.refresh_from_db()
+    return payment.status
+
+
+def check_pending_fee_payments():
+    """Scheduler sweep: fee prompts pending longer than STK_QUERY_AFTER are checked with Safaricom."""
+    from .services import STK_QUERY_AFTER
+
+    if not mpesa.prompts_configured():
+        return
+    cutoff = timezone.now() - STK_QUERY_AFTER
+    for payment in PlatformFeePayment.objects.filter(status=PaymentStatus.PENDING, method='mpesa', created_at__lt=cutoff):
+        resolve_pending_fee_payment(payment)
+
+
+def check_fee_payment_while_polling(payment):
+    """The owner's page polls the payment's status - ask Safaricom when the callback is late, at
+    most once per STK_POLL_CHECK_EVERY (the same rule as booking payments)."""
+    from django.core.cache import cache
+
+    from .services import STK_POLL_CHECK_EVERY
+
+    if payment.status != PaymentStatus.PENDING or payment.method != 'mpesa':
+        return
+    if timezone.now() - payment.created_at < STK_POLL_CHECK_EVERY or not mpesa.prompts_configured():
+        return
+    if cache.add(f'fee-poll-check:{payment.pk}', 1, int(STK_POLL_CHECK_EVERY.total_seconds())):
+        resolve_pending_fee_payment(payment)

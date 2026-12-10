@@ -28,6 +28,7 @@ from .serializers import (
 )
 from .services import (
     PaymentValidationError,
+    check_while_polling,
     confirm_offline_payment,
     declare_offline_payment,
     initiate_stk_push_payment,
@@ -57,6 +58,12 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = Payment.objects.all()
     serializer_class = PaymentSerializer
+
+    def retrieve(self, request, *args, **kwargs):
+        # The booking page polls this while waiting for an M-Pesa prompt - if the callback is
+        # late, ask Safaricom so the customer still sees "paid" (services.check_while_polling).
+        check_while_polling(self.get_object())
+        return super().retrieve(request, *args, **kwargs)
 
     def get_permissions(self):
         if self.action == 'retrieve':
@@ -453,6 +460,8 @@ def token_payment_status(request, token, payment_id):
     someone else's payment."""
     booking = _get_booking_by_token(token)
     payment = get_object_or_404(Payment, pk=payment_id, booking=booking)
+    check_while_polling(payment)
+    payment.refresh_from_db()
     return Response({'status': payment.status})
 
 
