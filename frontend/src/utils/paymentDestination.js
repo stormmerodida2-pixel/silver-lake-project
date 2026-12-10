@@ -70,10 +70,3 @@ export function describeDestination(d) {
     accountName: d.account_name,
   }
 }
-
-// The label for the "pay from the M-Pesa menu yourself" option, matching where the money goes.
-export function manualMethodLabel(d, fallback) {
-  if (d?.kind === 'till') return 'M-Pesa Till'
-  if (d?.kind === 'phone') return 'M-Pesa Send Money'
-  return fallback
-}

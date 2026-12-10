@@ -6,8 +6,7 @@ import apiClient from '../api/client'
 import PaymentDetails from '../components/PaymentDetails.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import { usePaymentConfig } from '../utils/paymentConfig'
-import { PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
-import { describeDestination, manualMethodLabel, platformDestination } from '../utils/paymentDestination'
+import { describeDestination, platformDestination } from '../utils/paymentDestination'
 
 const route = useRoute()
 
@@ -20,11 +19,6 @@ const booking = ref(null)
 const destination = computed(() => booking.value?.payment_destination || platformDestination(paybill.value))
 const promptsAvailable = computed(() => mpesaEnabled.value && destination.value.can_prompt)
 const primaryMethod = computed(() => (promptsAvailable.value ? 'mpesa' : 'bank_transfer'))
-const METHOD_LABELS = computed(() => ({
-  mpesa: 'Pay with M-Pesa',
-  bank_transfer: manualMethodLabel(destination.value, PAYBILL_METHOD_LABEL),
-  cash: 'Cash',
-}))
 
 const loading = ref(true)
 const loadError = ref('')
@@ -37,11 +31,7 @@ watch(primaryMethod, (now, before) => {
   if (paymentMethod.value === before) paymentMethod.value = now
 })
 // Cash only when a driver is assigned who's allowed to take it.
-const methodOptions = computed(() => [
-  ...(promptsAvailable.value ? ['mpesa'] : []),
-  'bank_transfer',
-  ...(booking.value?.driver_name && booking.value?.driver_cash_enabled ? ['cash'] : []),
-])
+const cashAvailable = computed(() => Boolean(booking.value?.driver_name && booking.value?.driver_cash_enabled))
 const submitting = ref(false)
 const error = ref('')
 const requested = ref(false)
@@ -384,26 +374,6 @@ onMounted(loadBooking)
             {{ Number(booking.balance_due).toLocaleString() }}.
           </div>
 
-          <div v-if="methodOptions.length > 1">
-            <label class="mb-1 block text-sm text-foreground-muted">How would you like to pay?</label>
-            <div class="grid gap-3" :class="methodOptions.length === 3 ? 'grid-cols-3' : 'grid-cols-2'">
-              <button
-                v-for="method in methodOptions"
-                :key="method"
-                type="button"
-                class="rounded-md border px-3 py-2 text-sm font-semibold"
-                :class="
-                  paymentMethod === method
-                    ? 'border-accent-border-strong bg-accent-bg text-on-accent'
-                    : 'border-border text-foreground-secondary'
-                "
-                @click="paymentMethod = method"
-              >
-                {{ METHOD_LABELS[method] }}
-              </button>
-            </div>
-          </div>
-
           <template v-if="paymentMethod === 'cash' && booking.driver_name">
             <div class="rounded-md border border-border bg-surface-2 p-3 text-sm text-foreground-secondary">
               <label class="flex items-start gap-2">
@@ -488,6 +458,43 @@ onMounted(loadBooking)
               {{ submitting ? 'Sending prompt...' : `Pay KES ${amountToPay.toLocaleString()} via M-Pesa` }}
             </button>
           </template>
+
+          <!-- One screen, no tabs: the M-Pesa prompt is the way to pay; paying the same account by hand,
+               or cash to the driver, is a link away. -->
+          <div class="flex flex-col items-start gap-2 text-sm">
+            <button
+              v-if="paymentMethod === 'mpesa'"
+              type="button"
+              class="font-semibold text-accent hover:text-accent-strong"
+              @click="paymentMethod = 'bank_transfer'"
+            >
+              Paying from the M-Pesa menu or your bank instead?
+            </button>
+            <button
+              v-if="paymentMethod !== 'mpesa' && promptsAvailable"
+              type="button"
+              class="font-semibold text-accent hover:text-accent-strong"
+              @click="paymentMethod = 'mpesa'"
+            >
+              &larr; Get an M-Pesa prompt on your phone instead
+            </button>
+            <button
+              v-if="cashAvailable && paymentMethod !== 'cash'"
+              type="button"
+              class="font-semibold text-accent hover:text-accent-strong"
+              @click="paymentMethod = 'cash'"
+            >
+              Paying your driver in cash?
+            </button>
+            <button
+              v-if="paymentMethod === 'cash' && !promptsAvailable"
+              type="button"
+              class="font-semibold text-accent hover:text-accent-strong"
+              @click="paymentMethod = 'bank_transfer'"
+            >
+              &larr; Pay from the M-Pesa menu or your bank instead
+            </button>
+          </div>
         </div>
       </template>
     </div>
