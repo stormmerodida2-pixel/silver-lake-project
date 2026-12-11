@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 import apiClient from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -10,6 +10,8 @@ import ReviewCard from '../components/ReviewCard.vue'
 import { getRecentlyViewedIds } from '../utils/recentlyViewed'
 import { setStructuredData } from '../utils/seo'
 import { buildWhatsAppLink } from '../utils/whatsapp'
+import heroTall from '../assets/hero/lake-sunset-tall.webp'
+import heroWide from '../assets/hero/lake-sunset-wide.webp'
 
 const auth = useAuthStore()
 const catalog = useCatalogStore()
@@ -126,33 +128,6 @@ watch(
   },
   { immediate: true },
 )
-// The most-traveled photographed vehicles first - a genuine "this is our most popular ride"
-// rather than an arbitrary first-in-list pick.
-const photographedVehiclesByPopularity = computed(() =>
-  [...catalog.vehicles.filter((vehicle) => vehicle.image)].sort(
-    (a, b) => (b.trips_completed || 0) - (a.trips_completed || 0),
-  ),
-)
-
-// Hero slowly cycles through real fleet photos rather than pinning one - restarts from the
-// top and (re)starts the rotation timer whenever the list itself changes (e.g. once fetched).
-const heroIndex = ref(0)
-let heroTimer = null
-watch(
-  photographedVehiclesByPopularity,
-  (vehicles) => {
-    clearInterval(heroTimer)
-    heroIndex.value = 0
-    if (vehicles.length > 1) {
-      heroTimer = setInterval(() => {
-        heroIndex.value = (heroIndex.value + 1) % vehicles.length
-      }, 4500)
-    }
-  },
-  { immediate: true },
-)
-onUnmounted(() => clearInterval(heroTimer))
-const heroVehicle = computed(() => photographedVehiclesByPopularity.value[heroIndex.value] || null)
 
 const trustBadges = [
   { title: 'Safety', text: 'Your safety is our promise', icon: 'shield' },
@@ -175,23 +150,36 @@ const howItWorks = [
 
 <template>
   <div>
-    <!-- Hero -->
-    <section ref="heroSectionRef" class="relative overflow-hidden border-b border-border-subtle bg-linear-to-b from-surface to-page">
-      <div class="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-accent-bg/10 blur-3xl"></div>
+    <!-- Hero: a Lake Victoria sunset photo. It is always dark, so the text uses fixed light colours
+         rather than theme tokens and reads the same in light and dark mode. Phones get a portrait
+         crop (sky on top for the text, car below); wider screens get the landscape one with the
+         car on the right and a navy fade on the left behind the headline. -->
+    <section ref="heroSectionRef" class="relative overflow-hidden border-b border-border-subtle bg-navy-950">
+      <picture>
+        <source media="(min-width: 640px)" :srcset="heroWide" />
+        <img
+          :src="heroTall"
+          alt=""
+          fetchpriority="high"
+          decoding="async"
+          class="absolute inset-0 h-full w-full object-cover object-bottom sm:object-[70%_center]"
+        />
+      </picture>
       <div
-        class="pointer-events-none absolute -left-32 bottom-0 h-72 w-72 rounded-full bg-brand-blue-500/10 blur-3xl"
+        class="pointer-events-none absolute inset-0 bg-linear-to-b from-navy-950/85 via-navy-950/45 to-transparent sm:bg-linear-to-r sm:from-navy-950/90 sm:via-navy-950/55 sm:to-transparent"
+        aria-hidden="true"
       ></div>
 
       <div
-        class="relative mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:gap-12 sm:px-6 sm:py-28 lg:grid-cols-2 lg:items-center"
+        class="relative mx-auto flex min-h-[40rem] max-w-6xl flex-col px-4 pb-16 pt-12 sm:min-h-[34rem] sm:justify-center sm:px-6 sm:py-24 lg:min-h-[40rem]"
       >
-        <div>
-          <p class="text-sm font-semibold uppercase tracking-widest text-accent">Kisumu &bull; Across Kenya</p>
-          <h1 class="mt-3 max-w-2xl font-display text-4xl font-bold leading-tight text-foreground sm:text-5xl">
+        <div class="max-w-xl">
+          <p class="text-sm font-semibold uppercase tracking-widest text-gold-400">Kisumu &bull; Across Kenya</p>
+          <h1 class="mt-3 font-display text-4xl font-bold leading-tight text-white drop-shadow-md sm:text-5xl">
             We don't just move you,
-            <span class="text-accent">we elevate your journey.</span>
+            <span class="text-gold-400">we elevate your journey.</span>
           </h1>
-          <p class="mt-5 max-w-xl text-foreground-secondary">
+          <p class="mt-5 text-slate-200 drop-shadow">
             From the shores of Lake Victoria to every destination in Kenya, we deliver comfort, class and care in every
             mile.
           </p>
@@ -199,77 +187,30 @@ const howItWorks = [
           <div class="mt-8 flex flex-wrap gap-4">
             <RouterLink
               to="/book"
-              class="rounded-md bg-accent-bg px-6 py-3 font-semibold text-on-accent shadow-lg shadow-gold-500/20 transition hover:-translate-y-0.5 hover:bg-accent-bg-hover hover:shadow-gold-500/30"
+              class="rounded-md bg-gold-500 px-6 py-3 font-semibold text-navy-950 shadow-lg shadow-gold-500/20 transition hover:-translate-y-0.5 hover:bg-gold-400 hover:shadow-gold-500/30"
             >
               Make Your Booking
             </RouterLink>
           </div>
 
-          <p v-if="averageRating" class="mt-4 flex items-center gap-1.5 text-sm text-foreground-secondary">
-            <span class="font-semibold text-foreground">{{ averageRating }}<span class="text-accent">&#9733;</span></span>
+          <p v-if="averageRating" class="mt-4 flex items-center gap-1.5 text-sm text-slate-200">
+            <span class="font-semibold text-white">{{ averageRating }}<span class="text-gold-400">&#9733;</span></span>
             <span>from {{ catalog.reviews.length }} review{{ catalog.reviews.length === 1 ? '' : 's' }}</span>
           </p>
 
           <dl
             v-if="catalog.vehicles.length || totalTripsCompleted > 0"
-            class="mt-10 flex flex-wrap gap-x-10 gap-y-4 border-t border-border-subtle pt-6"
+            class="mt-10 hidden flex-wrap gap-x-10 gap-y-4 border-t border-white/20 pt-6 sm:flex"
           >
             <div v-if="catalog.vehicles.length">
-              <dt class="font-display text-2xl font-bold text-foreground">{{ catalog.vehicles.length }}+</dt>
-              <dd class="text-xs uppercase tracking-wide text-foreground-muted">Vehicles in the fleet</dd>
+              <dt class="font-display text-2xl font-bold text-white">{{ catalog.vehicles.length }}+</dt>
+              <dd class="text-xs uppercase tracking-wide text-slate-300">Vehicles in the fleet</dd>
             </div>
             <div v-if="totalTripsCompleted > 0">
-              <dt class="font-display text-2xl font-bold text-foreground">{{ totalTripsCompleted }}+</dt>
-              <dd class="text-xs uppercase tracking-wide text-foreground-muted">Trips completed</dd>
+              <dt class="font-display text-2xl font-bold text-white">{{ totalTripsCompleted }}+</dt>
+              <dd class="text-xs uppercase tracking-wide text-slate-300">Trips completed</dd>
             </div>
           </dl>
-        </div>
-
-        <div v-if="heroVehicle" v-reveal class="relative mx-auto w-full max-w-xs sm:max-w-sm lg:max-w-lg">
-          <div class="relative">
-            <!-- Stands in for the flyer's Lake Victoria sunset backdrop - a warm gold glow (blue
-                 would vanish against the navy page) sitting close behind the card and bleeding
-                 past its edges, so the white product photo reads as backlit rather than boxed. -->
-            <div
-              class="pointer-events-none absolute -inset-12 -z-10 rounded-full bg-radial from-gold-500/35 via-gold-500/10 to-transparent blur-2xl sm:-inset-20"
-            ></div>
-
-            <span
-              v-if="heroVehicle.trips_completed > 0"
-              class="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-full bg-page/90 px-3 py-1.5 text-xs font-semibold text-accent shadow-lg backdrop-blur"
-            >
-              &#9733; Most popular ride
-            </span>
-
-            <!-- Fleet photography is studio-shot on a white background - kept as a clean, clearly
-                 defined card rather than trying to blend it into the page. Several blending
-                 attempts (a plain transparency fade, a color wash matched to the page background,
-                 and a much-larger-scale version of that wash) each read as an odd or distracting
-                 effect rather than a natural blend, so this goes back to a simple, honest
-                 presentation instead. -->
-            <div class="relative overflow-hidden rounded-2xl bg-white shadow-xl shadow-black/30">
-              <Transition name="hero-fade" mode="out-in">
-                <img
-                  :key="heroVehicle.id"
-                  :src="heroVehicle.image"
-                  :alt="heroVehicle.name"
-                  class="h-44 w-full object-contain p-4 sm:h-64 sm:p-6 lg:h-80"
-                />
-              </Transition>
-            </div>
-
-            <!-- Soft ground shadow gives the card a floating, podium feel. -->
-            <div class="mx-auto -mt-2 h-5 w-4/5 rounded-full bg-page/60 blur-xl"></div>
-          </div>
-
-          <Transition name="hero-fade" mode="out-in">
-            <p :key="heroVehicle.id" class="mt-5 text-center">
-              <span class="font-display text-lg font-bold text-foreground">{{ heroVehicle.name }}</span>
-              <span class="ml-2 text-sm font-semibold text-accent">{{
-                heroVehicle.category_name || heroVehicle.category
-              }}</span>
-            </p>
-          </Transition>
         </div>
       </div>
 
@@ -660,14 +601,3 @@ const howItWorks = [
     <StickyMobileCTA :visible="showStickyCta" book-href="/book" :whatsapp-href="whatsappHref" />
   </div>
 </template>
-
-<style scoped>
-.hero-fade-enter-active,
-.hero-fade-leave-active {
-  transition: opacity 0.7s ease;
-}
-.hero-fade-enter-from,
-.hero-fade-leave-to {
-  opacity: 0;
-}
-</style>
