@@ -174,6 +174,8 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
             ],
+            # `{{ booking_id|booking_ref }}` in every template without a {% load %}.
+            'builtins': ['bookings.templatetags.booking_tags'],
         },
     },
 ]

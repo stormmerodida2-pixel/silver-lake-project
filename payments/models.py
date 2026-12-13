@@ -5,7 +5,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-from bookings.models import Booking
+from bookings.models import Booking, booking_reference
 from drivers.models import Driver
 from fleet.models import FleetPartner
 
@@ -301,7 +301,7 @@ class Invoice(models.Model):
         ordering = ['-created_at']
 
     def __str__(self):
-        return f'{self.number} - booking #{self.booking_id}'
+        return f'{self.number} - booking {booking_reference(self.booking_id)}'
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
@@ -512,7 +512,7 @@ class Refund(models.Model):
         return self.booking.pays_owner_directly
 
     def __str__(self):
-        return f'Refund for booking #{self.booking_id} - KES {self.amount} ({self.status})'
+        return f'Refund for booking {booking_reference(self.booking_id)} - KES {self.amount} ({self.status})'
 
     def mark_issued(self, reference=''):
         self.status = RefundStatus.ISSUED

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import apiClient from '../api/client'
 import { useCatalogStore } from '../stores/catalog'
 import VehicleCard from '../components/VehicleCard.vue'
+import { formatDateRange } from '../utils/format'
 
 const catalog = useCatalogStore()
 const route = useRoute()
@@ -177,7 +178,7 @@ onMounted(() => {
       </div>
       <p v-if="dateFilterError" class="mt-3 text-center text-sm text-danger">{{ dateFilterError }}</p>
       <p v-else-if="isDateFilterActive" class="mt-3 text-center text-sm text-foreground-muted">
-        Showing vehicles available {{ dateFilter.start_date }} to {{ dateFilter.end_date }}.
+        Showing vehicles available {{ formatDateRange(dateFilter.start_date, dateFilter.end_date) }}.
       </p>
 
       <div class="mt-8 flex flex-wrap justify-center gap-2">

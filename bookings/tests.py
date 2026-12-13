@@ -3858,3 +3858,16 @@ class SelfDriveSurchargeTests(TestCase):
         # 4 days (inclusive) * 1000 = 4000, + 3% = 4120.00
         self.assertEqual(booking.rental_days, 4)
         self.assertEqual(booking.total_amount, Decimal('4120.00'))
+
+
+class BookingReferenceTests(TestCase):
+    def test_reference_format(self):
+        from bookings.models import booking_reference
+        self.assertEqual(booking_reference(7), 'SL-0007')
+        self.assertEqual(booking_reference(12345), 'SL-12345')
+        self.assertEqual(booking_reference(None), '')
+
+    def test_template_filter_is_available_everywhere(self):
+        from django.template import engines
+        rendered = engines['django'].from_string('{{ 42|booking_ref }}').render({})
+        self.assertEqual(rendered, 'SL-0042')

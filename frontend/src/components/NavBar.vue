@@ -76,7 +76,7 @@ async function handleLogout() {
     <nav class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-4 sm:px-6 lg:gap-8">
       <RouterLink to="/" class="flex shrink-0 items-center gap-2">
         <SilverLakeLogo :size="32" />
-        <span class="hidden flex-col items-start leading-none sm:flex">
+        <span class="flex flex-col items-start leading-none">
           <span class="font-display text-sm font-bold uppercase tracking-wide text-foreground">SilverLake</span>
           <span
             class="mt-0.5 border-b border-accent-border-strong pb-0.5 text-[8px] font-bold uppercase tracking-[0.2em] text-foreground-muted"

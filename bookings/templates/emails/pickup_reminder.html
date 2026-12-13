@@ -3,7 +3,7 @@
 <p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
 <p style="margin:0 0 16px;">
   {% if booked_for_name %}A reminder that {{ booked_for_name }}'s{% else %}A reminder that your{% endif %}
-  pickup for booking <strong>#{{ booking_id }}</strong> is <strong>tomorrow, {{ start_date }}</strong>.
+  pickup for booking <strong>{{ booking_id|booking_ref }}</strong> is <strong>tomorrow, {{ start_date }}</strong>.
 </p>
 <p style="margin:0 0 16px; padding:12px 16px; background:#f1f5f9; border-radius:8px; color:#334155;">
   <strong>{{ vehicle_name }}</strong><br>

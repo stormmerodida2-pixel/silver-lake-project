@@ -10,7 +10,7 @@ leaves no independent record until it's actually collected from the driver, so h
   </tr>
   <tr>
     <td style="padding:6px 0; color:#64748b;">Booking</td>
-    <td style="padding:6px 0;">#{{ booking_id }} — {{ customer_name }}</td>
+    <td style="padding:6px 0;">{{ booking_id|booking_ref }} — {{ customer_name }}</td>
   </tr>
   <tr>
     <td style="padding:6px 0; color:#64748b;">Driver</td>

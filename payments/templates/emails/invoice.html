@@ -3,7 +3,7 @@
 <p style="margin:0 0 16px;">Hi {{ first_name }},</p>
 <p style="margin:0 0 16px;">
   Here is your invoice <strong>{{ invoice.number }}</strong> for {{ vehicle_name }}
-  ({{ booking.start_date|date:"d M" }} - {{ booking.end_date|date:"d M Y" }}), booking #{{ booking.id }}.
+  ({{ booking.start_date|date:"d M" }} - {{ booking.end_date|date:"d M Y" }}), booking {{ booking.reference }}.
 </p>
 <p style="margin:0 0 16px; font-size:18px;">
   <strong>Amount due: KES {{ amount }}</strong>{% if invoice.due_date %} &middot; due {{ invoice.due_date|date:"D d M Y" }}{% endif %}

@@ -87,6 +87,11 @@ class ProtectionPlan(models.Model):
         return f'{self.name} (KES {self.price_per_day}/day)'
 
 
+def booking_reference(booking_id):
+    """How a booking is named to people: 'SL-0042'. Display only; lookups still use the id."""
+    return f'SL-{int(booking_id):04d}' if booking_id else ''
+
+
 class Booking(models.Model):
     DEPOSIT_PERCENT = Decimal('30')
     # SilverLake's cut of a with-driver booking; the rest is paid out to the assigned driver.
@@ -275,6 +280,10 @@ class Booking(models.Model):
 
     def __str__(self):
         return f'{self.customer_name} - {self.vehicle} ({self.start_date} to {self.end_date})'
+
+    @property
+    def reference(self):
+        return booking_reference(self.pk)
 
     def _apply_default_driver(self):
         """A with-driver booking defaults to the vehicle's own assigned driver if none was given -
@@ -621,7 +630,7 @@ class Booking(models.Model):
         from notifications.services import notify
 
         notify(
-            NotificationEvent.TRIP_COMPLETED, f'Your trip #{self.pk} is complete - leave a review!',
+            NotificationEvent.TRIP_COMPLETED, f'Your trip {self.reference} is complete - leave a review!',
             user=self.user, link_path='/account/bookings',
         )
 
@@ -653,7 +662,7 @@ class Booking(models.Model):
             from notifications.services import notify
 
             notify(
-                NotificationEvent.BOOKING_CONFIRMED, f'Your booking #{self.pk} for {self.vehicle.name} is confirmed',
+                NotificationEvent.BOOKING_CONFIRMED, f'Your booking {self.reference} for {self.vehicle.name} is confirmed',
                 user=self.user, link_path='/account/bookings',
             )
 
@@ -697,7 +706,7 @@ class Booking(models.Model):
 
         send_refund_owed_staff_notification_email(refund)
         notify(
-            NotificationEvent.REFUND_OWED, f'KES {refund.amount:,.2f} refund owed for booking #{self.pk}',
+            NotificationEvent.REFUND_OWED, f'KES {refund.amount:,.2f} refund owed for booking {self.reference}',
             organization=self.vehicle.owner, link_path='/admin/refunds',
         )
 
@@ -760,16 +769,16 @@ class Booking(models.Model):
         from notifications.services import notify
 
         notify(
-            NotificationEvent.BOOKING_CANCELLED, f'Booking #{self.pk} for {self.customer_name} was cancelled',
+            NotificationEvent.BOOKING_CANCELLED, f'Booking {self.reference} for {self.customer_name} was cancelled',
             organization=self.vehicle.owner, link_path='/admin/bookings',
         )
         if self.driver_id:
             notify(
-                NotificationEvent.BOOKING_CANCELLED, f'Booking #{self.pk} for {self.customer_name} was cancelled',
+                NotificationEvent.BOOKING_CANCELLED, f'Booking {self.reference} for {self.customer_name} was cancelled',
                 driver=self.driver, link_path='/driver',
             )
         notify(
-            NotificationEvent.BOOKING_CANCELLED, f'Your booking #{self.pk} was cancelled',
+            NotificationEvent.BOOKING_CANCELLED, f'Your booking {self.reference} was cancelled',
             user=self.user, link_path='/account/bookings',
         )
 
@@ -856,11 +865,11 @@ class Booking(models.Model):
 
         notify(
             NotificationEvent.BOOKING_DATES_CHANGED,
-            f'Booking #{self.pk} dates changed to {new_start_date:%d %b} - {new_end_date:%d %b}',
+            f'Booking {self.reference} dates changed to {new_start_date:%d %b} - {new_end_date:%d %b}',
             user=self.user, link_path='/account/bookings',
         )
         notify(
-            NotificationEvent.BOOKING_DATES_CHANGED, f'Booking #{self.pk} for {self.customer_name} had its dates changed',
+            NotificationEvent.BOOKING_DATES_CHANGED, f'Booking {self.reference} for {self.customer_name} had its dates changed',
             organization=self.vehicle.owner, link_path='/admin/bookings',
         )
 
@@ -889,7 +898,7 @@ class Booking(models.Model):
                 'balance_due': f'{self.balance_due:,.2f}',
                 'bookings_url': f'{settings.FRONTEND_URL}/account/bookings',
             }
-            subject = f'Booking Confirmed — SilverLake Car Rentals #{self.pk}'
+            subject = f'Booking Confirmed — SilverLake Car Rentals {self.reference}'
 
             if self.customer_email:
                 send_branded_email(
@@ -955,7 +964,7 @@ class Booking(models.Model):
 
             send_sms(
                 self.customer_phone,
-                f'Hi {self.customer_name.split()[0]}, your SilverLake booking #{self.pk} for '
+                f'Hi {self.customer_name.split()[0]}, your SilverLake booking {self.reference} for '
                 f'{self.vehicle.name} ({self.start_date.strftime("%d %b")} - '
                 f'{self.end_date.strftime("%d %b")}) is confirmed. Balance due: '
                 f'KES {self.balance_due:,.2f}.',
@@ -1067,7 +1076,7 @@ class VehicleConditionReport(models.Model):
         ]
 
     def __str__(self):
-        return f'{self.get_report_type_display()} report - booking #{self.booking_id}'
+        return f'{self.get_report_type_display()} report - booking {booking_reference(self.booking_id)}'
 
 
 class VehicleConditionPhoto(models.Model):

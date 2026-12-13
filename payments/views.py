@@ -10,7 +10,7 @@ from rest_framework.decorators import action, api_view, permission_classes, thro
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 
-from bookings.models import Booking
+from bookings.models import Booking, booking_reference
 from core.audit import log_admin_action
 from core.permissions import IsSupportStaff, get_user_organization
 from core.utils import csv_response, parse_amount, parse_date_range, search_filter
@@ -178,7 +178,7 @@ class PaymentViewSet(viewsets.ReadOnlyModelViewSet):
         from notifications.services import notify
 
         notify(
-            NotificationEvent.DISPUTE_RESOLVED, f'Dispute resolved for booking #{payment.booking_id}',
+            NotificationEvent.DISPUTE_RESOLVED, f'Dispute resolved for booking {booking_reference(payment.booking_id)}',
             organization=payment.booking.vehicle.owner, link_path='/admin/payments',
         )
         return Response(self.get_serializer(payment).data)
@@ -519,7 +519,7 @@ def token_dispute_payment(request, token, payment_id):
     from notifications.services import notify
 
     notify(
-        NotificationEvent.PAYMENT_DISPUTED, f'Payment disputed on booking #{booking.pk}',
+        NotificationEvent.PAYMENT_DISPUTED, f'Payment disputed on booking {booking.reference}',
         organization=booking.vehicle.owner, link_path='/admin/payments',
     )
 

@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
 import apiClient from '../api/client'
+import { bookingRef } from '../utils/bookingRef'
 
 const route = useRoute()
 
@@ -66,7 +67,7 @@ onMounted(loadPayment)
 
       <template v-else-if="payment">
         <div class="mt-8 rounded-2xl border border-border-subtle bg-surface p-6">
-          <p class="text-sm text-foreground-subtle">Cash payment on booking #{{ payment.booking_id }}</p>
+          <p class="text-sm text-foreground-subtle">Cash payment on booking {{ bookingRef(payment.booking_id) }}</p>
           <p class="mt-1 font-display text-2xl font-bold text-foreground">
             KES {{ Number(payment.amount).toLocaleString() }}
           </p>

@@ -2,7 +2,7 @@
 {% block content %}
 <p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
 <p style="margin:0 0 16px;">
-  {% if booked_for_name %}The booking{% else %}Your booking{% endif %} <strong>#{{ booking_id }}</strong>
+  {% if booked_for_name %}The booking{% else %}Your booking{% endif %} <strong>{{ booking_id|booking_ref }}</strong>
   for the <strong>{{ vehicle_name }}</strong>{% if booked_for_name %} you made for
   <strong>{{ booked_for_name }}</strong>{% endif %} has been cancelled.
 </p>

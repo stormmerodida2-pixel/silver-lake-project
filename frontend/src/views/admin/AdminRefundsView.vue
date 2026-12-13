@@ -5,6 +5,7 @@ import apiClient from '../../api/client'
 import { useAdminList } from '../../composables/useAdminList'
 import { useAuthStore } from '../../stores/auth'
 import { confirmDialog, promptDialog } from '../../utils/dialogs'
+import { bookingRef } from '../../utils/bookingRef'
 
 const auth = useAuthStore()
 const { items: refunds, nextUrl, loading, loadingMore, error, load, loadMore } = useAdminList('/admin/refunds/')
@@ -111,7 +112,7 @@ onMounted(load)
           </thead>
           <tbody class="divide-y divide-border-subtle bg-page">
             <tr v-for="refund in filteredRefunds" :key="refund.id">
-              <td class="px-4 py-3 text-foreground">#{{ refund.booking_id }}</td>
+              <td class="px-4 py-3 text-foreground">{{ bookingRef(refund.booking_id) }}</td>
               <td class="px-4 py-3 text-foreground-secondary">{{ refund.customer_name }}</td>
               <td class="px-4 py-3 text-foreground-secondary">KES {{ Number(refund.amount).toLocaleString() }}</td>
               <td class="px-4 py-3">

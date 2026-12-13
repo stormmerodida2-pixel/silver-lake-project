@@ -8,7 +8,7 @@ from django.db import OperationalError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from bookings.models import Booking, BookingStatus
+from bookings.models import Booking, BookingStatus, booking_reference
 
 from . import mpesa
 from .models import CashDeposit, DriverPayout, Payment, PaymentMethod, PaymentStatus, RefundStatus
@@ -218,7 +218,7 @@ def escalate_stuck_bookings():
             booking.save(update_fields=['payment_escalated_at'])
             notify(
                 NotificationEvent.PAYMENT_ESCALATED,
-                f'Booking #{booking.pk} has an unresolved payment issue {ESCALATE_AFTER.days}+ days after its scheduled return',
+                f'Booking {booking.reference} has an unresolved payment issue {ESCALATE_AFTER.days}+ days after its scheduled return',
                 organization=booking.vehicle.owner, link_path='/admin/bookings',
             )
 
@@ -299,7 +299,7 @@ def remind_pending_bank_transfers():
         send_bank_transfer_reminder_staff_notification_email(payment)
         notify(
             NotificationEvent.BANK_TRANSFER_UNCONFIRMED,
-            f'Bank transfer for booking #{payment.booking_id} still needs confirming',
+            f'Bank transfer for booking {booking_reference(payment.booking_id)} still needs confirming',
             organization=payment.booking.vehicle.owner, link_path='/admin/payments',
         )
 
@@ -453,7 +453,7 @@ def initiate_stk_push_payment(booking, phone_number, amount, invoice=None):
         result = mpesa.initiate_stk_push(
             phone_number=phone_number,
             amount=amount,
-            account_reference=f'SILVERLAKE-{booking.pk}',
+            account_reference=booking.reference,
             transaction_desc=f'Booking {booking.pk}',
             destination=destination if destination.to_owner else None,
         )
@@ -627,7 +627,7 @@ def confirm_offline_payment(payment):
 
     notify(
         NotificationEvent.PAYMENT_RECORDED,
-        f'{payment.get_method_display()} payment of KES {payment.amount:,.2f} recorded on booking #{booking.pk}',
+        f'{payment.get_method_display()} payment of KES {payment.amount:,.2f} recorded on booking {booking.reference}',
         user=booking.user, link_path='/account/bookings',
     )
 
@@ -636,7 +636,7 @@ def confirm_offline_payment(payment):
 
         notify(
             NotificationEvent.CASH_PAYMENT_RECORDED,
-            f'KES {payment.amount:,.2f} cash recorded for booking #{booking.pk}',
+            f'KES {payment.amount:,.2f} cash recorded for booking {booking.reference}',
             organization=booking.vehicle.owner, link_path='/admin/payments',
         )
 
@@ -688,7 +688,7 @@ def log_cash_deposit(payment, amount, mpesa_reference, driver):
 
     notify(
         NotificationEvent.CASH_DEPOSIT_LOGGED,
-        f'KES {amount:,.2f} cash deposit logged for booking #{payment.booking_id}',
+        f'KES {amount:,.2f} cash deposit logged for booking {booking_reference(payment.booking_id)}',
         organization=payment.booking.vehicle.owner, link_path='/admin/payouts',
     )
 
@@ -739,7 +739,7 @@ def initiate_payout_disbursement(payout):
     try:
         result = mpesa.initiate_b2c_payment(
             phone_number=phone, amount=payout.amount,
-            remarks=f'SilverLake payout for booking #{payout.booking_id}',
+            remarks=f'SilverLake payout for booking {booking_reference(payout.booking_id)}',
             occasion=f'Payout {payout.id}',
         )
     except UndefinedValueError as exc:
@@ -783,7 +783,7 @@ def initiate_refund_disbursement(refund):
     try:
         result = mpesa.initiate_b2c_payment(
             phone_number=phone, amount=refund.amount,
-            remarks=f'SilverLake refund for booking #{refund.booking_id}',
+            remarks=f'SilverLake refund for booking {booking_reference(refund.booking_id)}',
             occasion=f'Refund {refund.id}',
         )
     except UndefinedValueError as exc:

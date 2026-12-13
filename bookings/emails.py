@@ -63,7 +63,7 @@ def send_booking_cancelled_email(booking):
     Booking._send_confirmation_email for the same reasoning. Swallowed silently on failure so a
     misconfigured SMTP server never blocks the cancellation."""
     try:
-        subject = f'Your SilverLake booking #{booking.pk} has been cancelled'
+        subject = f'Your SilverLake booking {booking.reference} has been cancelled'
         base_context = {
             'booking_id': booking.pk,
             'vehicle_name': booking.vehicle.name,
@@ -102,7 +102,7 @@ def send_booking_balance_reminder_email(booking):
     try:
         from django.conf import settings
         send_branded_email(
-            subject=f'Reminder: outstanding balance on booking #{booking.pk}',
+            subject=f'Reminder: outstanding balance on booking {booking.reference}',
             template_name='emails/booking_balance_reminder.html',
             context={
                 'driver_name': driver.full_name,
@@ -133,7 +133,7 @@ def send_payment_escalation_staff_notification_email(booking, reasons):
     from django.conf import settings
 
     send_branded_email(
-        subject=f'Needs attention: booking #{booking.pk} — unresolved payment for days',
+        subject=f'Needs attention: booking {booking.reference} — unresolved payment for days',
         template_name='emails/payment_escalation_staff_notification.html',
         context={
             'booking_id': booking.pk,
@@ -165,7 +165,7 @@ def send_acknowledgment_overdue_staff_notification_email(booking):
     from django.conf import settings
 
     send_branded_email(
-        subject=f'Needs attention: driver hasn\'t acknowledged booking #{booking.pk}',
+        subject=f'Needs attention: driver hasn\'t acknowledged booking {booking.reference}',
         template_name='emails/acknowledgment_overdue_staff_notification.html',
         context={
             'booking_id': booking.pk,
@@ -188,7 +188,7 @@ def send_trip_completed_email(booking):
     try:
         from django.conf import settings
         send_branded_email(
-            subject=f'How was your ride with SilverLake? (Booking #{booking.pk})',
+            subject=f'How was your ride with SilverLake? (Booking {booking.reference})',
             template_name='emails/trip_completed.html',
             context={
                 'first_name': booking.customer_name.split()[0],
@@ -211,7 +211,7 @@ def send_review_reminder_email(booking):
     try:
         from django.conf import settings
         send_branded_email(
-            subject=f'Got a minute? Tell us about your SilverLake trip (Booking #{booking.pk})',
+            subject=f'Got a minute? Tell us about your SilverLake trip (Booking {booking.reference})',
             template_name='emails/review_reminder.html',
             context={
                 'first_name': booking.customer_name.split()[0],
@@ -266,7 +266,7 @@ def send_driver_assigned_email(booking):
         from django.conf import settings
 
         driver = booking.driver
-        subject = f'A driver has been assigned to your booking #{booking.pk} - SilverLake Car Rentals'
+        subject = f'A driver has been assigned to your booking {booking.reference} - SilverLake Car Rentals'
         base_context = {
             'booking_id': booking.pk,
             'vehicle_name': booking.vehicle.name,
@@ -309,7 +309,7 @@ def send_booking_dates_changed_email(booking, old_start_date, old_end_date):
         from payments.models import RefundStatus
 
         has_pending_refund = hasattr(booking, 'refund') and booking.refund.status == RefundStatus.PENDING
-        subject = f'Booking #{booking.pk} dates updated - SilverLake Car Rentals'
+        subject = f'Booking {booking.reference} dates updated - SilverLake Car Rentals'
         base_context = {
             'booking_id': booking.pk,
             'vehicle_name': booking.vehicle.name,
@@ -357,7 +357,7 @@ def send_corporate_account_confirmed_email(booking):
 
         service_label = 'Book with Driver' if booking.service_type == 'with_driver' else 'Self Drive'
         send_branded_email(
-            subject=f'Booking Confirmed — SilverLake Car Rentals #{booking.pk}',
+            subject=f'Booking Confirmed — SilverLake Car Rentals {booking.reference}',
             template_name='emails/corporate_account_confirmed.html',
             context={
                 'first_name': booking.customer_name.split()[0],
@@ -394,7 +394,7 @@ def send_corporate_invoice_aging_staff_notification_email(booking):
     from django.conf import settings
 
     send_branded_email(
-        subject=f'Corporate invoice still outstanding — SilverLake booking #{booking.pk}',
+        subject=f'Corporate invoice still outstanding — SilverLake booking {booking.reference}',
         template_name='emails/corporate_invoice_aging_staff_notification.html',
         context={
             'booking_id': booking.pk,
@@ -432,7 +432,7 @@ def send_pickup_reminder_email(booking):
     Booking._send_confirmation_email. Swallowed silently on failure so a misconfigured SMTP
     server never blocks the reminder sweep."""
     try:
-        subject = f'Reminder: your SilverLake pickup is tomorrow - booking #{booking.pk}'
+        subject = f'Reminder: your SilverLake pickup is tomorrow - booking {booking.reference}'
         base_context = {
             'booking_id': booking.pk,
             'vehicle_name': booking.vehicle.name,

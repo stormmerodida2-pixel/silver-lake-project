@@ -206,16 +206,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onLightboxKeydown))
         </button>
         <VehiclePhotoPlaceholder v-else size="lg">No photo available</VehiclePhotoPlaceholder>
         <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-navy-950 via-navy-950/10 to-transparent"></div>
-        <!-- Back link -->
-        <RouterLink
-          to="/fleet"
-          class="absolute top-4 left-4 flex items-center gap-1.5 rounded-full bg-page/80 px-4 py-2 text-sm font-semibold text-foreground shadow backdrop-blur hover:bg-page"
-        >
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-          </svg>
-          All Vehicles
-        </RouterLink>
+        <!-- Back link, lined up with the page's content column below rather than the screen edge -->
+        <div class="pointer-events-none absolute inset-x-0 top-4">
+          <div class="mx-auto max-w-5xl px-4 sm:px-6">
+            <RouterLink
+              to="/fleet"
+              class="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-page/80 px-4 py-2 text-sm font-semibold text-foreground shadow backdrop-blur hover:bg-page"
+            >
+              <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              </svg>
+              All Vehicles
+            </RouterLink>
+          </div>
+        </div>
       </div>
 
       <div class="mx-auto max-w-5xl px-4 py-12 sm:px-6">
@@ -298,14 +302,14 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onLightboxKeydown))
               </p>
               <p class="mt-1 text-center text-xs text-foreground-subtle">30% deposit required to confirm</p>
 
-              <div class="mt-4 grid grid-cols-2 gap-2">
+              <div class="mt-4 grid grid-cols-2 gap-2 lg:grid-cols-1">
                 <div>
                   <label class="mb-1 block text-xs font-medium text-foreground-muted">Pickup date</label>
                   <input
                     v-model="startDate"
                     type="date"
                     :min="todayString"
-                    class="w-full rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-sm text-foreground [color-scheme:dark] focus:border-accent-border focus:outline-none"
+                    class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-foreground [color-scheme:dark] focus:border-accent-border focus:outline-none"
                   />
                 </div>
                 <div>
@@ -314,7 +318,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onLightboxKeydown))
                     v-model="endDate"
                     type="date"
                     :min="startDate || todayString"
-                    class="w-full rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-sm text-foreground [color-scheme:dark] focus:border-accent-border focus:outline-none"
+                    class="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-foreground [color-scheme:dark] focus:border-accent-border focus:outline-none"
                   />
                 </div>
               </div>

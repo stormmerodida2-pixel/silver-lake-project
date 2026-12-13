@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import timedelta
 from decimal import Decimal
 
@@ -860,10 +861,14 @@ class AdminBookingViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet
         queryset = self.queryset if organization is None else self.queryset.filter(vehicle__owner=organization)
 
         params = self.request.query_params
-        queryset = search_filter(
-            queryset, params.get('search', '').strip(),
-            ['customer_name', 'customer_phone', 'customer_email'],
-        )
+        search = params.get('search', '').strip()
+        reference = re.fullmatch(r'(?:sl-?\s*|#)0*(\d+)', search, re.IGNORECASE)
+        if reference:
+            # A booking reference as customers quote it: 'SL-0042', 'sl42' or '#42'. A bare number
+            # stays a normal search, so phone numbers still match.
+            queryset = queryset.filter(pk=int(reference.group(1)))
+        else:
+            queryset = search_filter(queryset, search, ['customer_name', 'customer_phone', 'customer_email'])
         status_param = params.get('status', '').strip()
         if status_param == 'active':
             # The list's own default (see AdminBookingsView.vue) - not a real BookingStatus value,
@@ -894,7 +899,7 @@ class AdminBookingViewSet(mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet
             send_driver_assigned_email(booking)
             notify(
                 NotificationEvent.DRIVER_ASSIGNED,
-                f'A driver has been assigned to your booking #{booking.pk} for {booking.vehicle.name}',
+                f'A driver has been assigned to your booking {booking.reference} for {booking.vehicle.name}',
                 user=booking.user, link_path='/account/bookings',
             )
 

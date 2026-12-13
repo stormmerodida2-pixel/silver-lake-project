@@ -10,6 +10,8 @@ import SendInvoiceModal from '../../components/admin/SendInvoiceModal.vue'
 import { useAdminList } from '../../composables/useAdminList'
 import { useAuthStore } from '../../stores/auth'
 import { confirmDialog } from '../../utils/dialogs'
+import { formatDateRange } from '../../utils/format'
+import { bookingRef } from '../../utils/bookingRef'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -270,7 +272,7 @@ onMounted(() => {
       <input
         v-model="filters.search"
         type="text"
-        placeholder="Search by customer name, phone or email..."
+        placeholder="Search by name, phone, email or booking ref (SL-0042)..."
         class="min-w-64 flex-1 rounded-md border border-border bg-page px-3 py-2 text-sm text-foreground placeholder:text-foreground-subtle focus:border-accent-border focus:outline-none"
       />
       <select
@@ -359,6 +361,7 @@ onMounted(() => {
         <tbody class="divide-y divide-border-subtle bg-page">
           <tr v-for="booking in bookings" :key="booking.id" :class="booking.needs_attention ? 'bg-red-500/5' : ''">
             <td class="px-4 py-3 text-foreground">
+              <div class="font-mono text-xs text-foreground-subtle">{{ bookingRef(booking.id) }}</div>
               {{ booking.customer_name }}
               <div class="text-xs text-foreground-subtle">{{ booking.customer_phone }}</div>
               <span
@@ -392,7 +395,7 @@ onMounted(() => {
               </select>
               <div v-else-if="booking.driver_name" class="text-xs text-foreground-subtle">{{ booking.driver_name }}</div>
             </td>
-            <td class="px-4 py-3 text-foreground-muted">{{ booking.start_date }} to {{ booking.end_date }}</td>
+            <td class="px-4 py-3 text-foreground-muted">{{ formatDateRange(booking.start_date, booking.end_date) }}</td>
             <td class="px-4 py-3 text-foreground-secondary">KES {{ Number(booking.total_amount).toLocaleString() }}</td>
             <td class="px-4 py-3 text-foreground-secondary">
               KES {{ Number(booking.amount_paid).toLocaleString() }}

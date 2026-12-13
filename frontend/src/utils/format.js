@@ -15,3 +15,24 @@ export function ordinal(n) {
       return `${n}th`
   }
 }
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+// 'YYYY-MM-DD' -> { day, month, year }, read as written: no Date object, so no timezone shift.
+function parseIsoDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '')
+  if (!match) return null
+  return { year: Number(match[1]), month: MONTHS[Number(match[2]) - 1], day: Number(match[3]) }
+}
+
+// '2027-10-19', '2027-10-22' -> '19 Oct – 22 Oct 2027'. The year is shown once unless the trip
+// crosses New Year ('28 Dec 2026 – 2 Jan 2027'); a one-day trip is just '19 Oct 2027'. Anything
+// that isn't a date is shown as it came.
+export function formatDateRange(start, end) {
+  const a = parseIsoDate(start)
+  const b = parseIsoDate(end)
+  if (!a || !b) return [start, end].filter(Boolean).join(' – ')
+  if (start.slice(0, 10) === end.slice(0, 10)) return `${a.day} ${a.month} ${a.year}`
+  const first = a.year === b.year ? `${a.day} ${a.month}` : `${a.day} ${a.month} ${a.year}`
+  return `${first} – ${b.day} ${b.month} ${b.year}`
+}

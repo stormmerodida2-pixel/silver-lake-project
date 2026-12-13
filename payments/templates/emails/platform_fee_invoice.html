@@ -24,7 +24,7 @@
   </tr>
   {% for line in lines %}
   <tr style="border-top:1px solid #e5e7eb;">
-    <td style="padding:4px 0;">#{{ line.booking_id }} {{ line.booking.vehicle.name }}</td>
+    <td style="padding:4px 0;">{{ line.booking_id|booking_ref }} {{ line.booking.vehicle.name }}</td>
     <td>{{ line.booking.end_date|date:"d M" }}</td>
     <td style="text-align:right;">{{ line.fare|floatformat:0|intcomma }}</td>
     <td style="text-align:right;">{{ line.fee_amount|floatformat:0|intcomma }} ({{ line.fee_percent|floatformat:0 }}%)</td>

@@ -36,7 +36,7 @@ def send_offline_payment_recorded_email(payment):
         context['dispute_url'] = f'{frontend_url}/dispute-payment/{booking.customer_token}/{payment.pk}'
     try:
         send_branded_email(
-            subject=f'{method_label} payment recorded on your SilverLake booking #{booking.pk}',
+            subject=f'{method_label} payment recorded on your SilverLake booking {booking.reference}',
             template_name='emails/offline_payment_recorded.html',
             context=context,
             recipient_list=[booking.customer_email],
@@ -59,7 +59,7 @@ def send_cash_payment_staff_notification_email(payment):
 
     booking = payment.booking
     send_branded_email(
-        subject=f'Cash payment recorded — SilverLake booking #{booking.pk}',
+        subject=f'Cash payment recorded — SilverLake booking {booking.reference}',
         template_name='emails/cash_payment_staff_notification.html',
         context={
             'amount': f'{payment.amount:,.2f}',
@@ -94,7 +94,7 @@ def send_bank_transfer_reminder_staff_notification_email(payment):
 
     booking = payment.booking
     send_branded_email(
-        subject=f'Bank transfer awaiting confirmation — SilverLake booking #{booking.pk}',
+        subject=f'Bank transfer awaiting confirmation — SilverLake booking {booking.reference}',
         template_name='emails/bank_transfer_reminder_staff_notification.html',
         context={
             'amount': f'{payment.amount:,.2f}',
@@ -125,7 +125,7 @@ def send_cash_deposit_staff_notification_email(cash_deposit):
     payment = cash_deposit.payment
     booking = payment.booking
     send_branded_email(
-        subject=f'Cash deposit logged — SilverLake booking #{booking.pk}',
+        subject=f'Cash deposit logged — SilverLake booking {booking.reference}',
         template_name='emails/cash_deposit_staff_notification.html',
         context={
             'amount': f'{cash_deposit.amount:,.2f}',
@@ -155,7 +155,7 @@ def send_payment_disputed_staff_notification_email(payment):
 
     booking = payment.booking
     send_branded_email(
-        subject=f'Payment disputed — SilverLake booking #{booking.pk}',
+        subject=f'Payment disputed — SilverLake booking {booking.reference}',
         template_name='emails/payment_disputed_staff_notification.html',
         context={
             'amount': f'{payment.amount:,.2f}',
@@ -190,7 +190,7 @@ def send_cash_deposit_reminder_email(payment):
         return
     try:
         send_branded_email(
-            subject=f'Reminder: deposit cash to Paybill — SilverLake booking #{booking.pk}',
+            subject=f'Reminder: deposit cash to Paybill — SilverLake booking {booking.reference}',
             template_name='emails/cash_deposit_reminder.html',
             context={
                 'first_name': driver.full_name.split()[0],
@@ -217,7 +217,7 @@ def send_refund_issued_email(refund):
         return
     try:
         send_branded_email(
-            subject=f'Your refund has been issued — SilverLake booking #{booking.pk}',
+            subject=f'Your refund has been issued — SilverLake booking {booking.reference}',
             template_name='emails/refund_issued.html',
             context={
                 'first_name': booking.customer_name.split()[0],
@@ -250,7 +250,7 @@ def send_refund_owed_staff_notification_email(refund):
 
     booking = refund.booking
     send_branded_email(
-        subject=f'Refund owed — SilverLake booking #{booking.pk}',
+        subject=f'Refund owed — SilverLake booking {booking.reference}',
         template_name='emails/refund_owed_staff_notification.html',
         context={
             'amount': f'{refund.amount:,.2f}',
@@ -279,7 +279,7 @@ def send_payout_aging_staff_notification_email(payout):
     booking = payout.booking
     recipient_name = payout.driver.full_name if payout.driver_id else payout.organization.name
     send_branded_email(
-        subject=f'Payout still unpaid — SilverLake booking #{booking.pk}',
+        subject=f'Payout still unpaid — SilverLake booking {booking.reference}',
         template_name='emails/payout_aging_staff_notification.html',
         context={
             'amount': f'{payout.amount:,.2f}',
@@ -309,7 +309,7 @@ def send_payout_paid_email(payout):
     booking = payout.booking
     try:
         send_branded_email(
-            subject=f'Your payout has been paid — SilverLake booking #{booking.pk}',
+            subject=f'Your payout has been paid — SilverLake booking {booking.reference}',
             template_name='emails/payout_paid.html',
             context={
                 'first_name': recipient_name.split()[0],
@@ -336,7 +336,7 @@ def send_payment_reminder_email(payment):
     method_label = payment.get_method_display()
     try:
         send_branded_email(
-            subject=f'Reminder: confirm a {method_label} payment — SilverLake booking #{booking.pk}',
+            subject=f'Reminder: confirm a {method_label} payment — SilverLake booking {booking.reference}',
             template_name='emails/payment_reminder.html',
             context={
                 'first_name': driver.full_name.split()[0],
@@ -364,7 +364,7 @@ def send_offline_payment_driver_confirmation_email(payment):
     method_label = payment.get_method_display()
     try:
         send_branded_email(
-            subject=f'{method_label} payment recorded — SilverLake booking #{booking.pk}',
+            subject=f'{method_label} payment recorded — SilverLake booking {booking.reference}',
             template_name='emails/offline_payment_driver_confirmation.html',
             context={
                 'first_name': driver.full_name.split()[0],

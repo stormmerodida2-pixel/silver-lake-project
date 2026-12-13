@@ -1946,6 +1946,18 @@ class AdminSearchAndFilterTests(APITestCase):
         ids = [b['id'] for b in response.json().get('results', response.json())]
         self.assertEqual(ids, [self.booking.id])
 
+    def test_booking_search_by_reference(self):
+        for query in (self.other_booking.reference, self.other_booking.reference.lower().replace('-', ''),
+                      f'#{self.other_booking.id}'):
+            response = self.client.get('/api/admin/bookings/', {'search': query})
+            ids = [b['id'] for b in response.json().get('results', response.json())]
+            self.assertEqual(ids, [self.other_booking.id], query)
+
+    def test_booking_search_bare_number_still_matches_phone(self):
+        response = self.client.get('/api/admin/bookings/', {'search': '700333444'})
+        ids = [b['id'] for b in response.json().get('results', response.json())]
+        self.assertEqual(ids, [self.other_booking.id])
+
     def test_booking_filter_by_status(self):
         self.other_booking.status = BookingStatus.CANCELLED
         self.other_booking.save(update_fields=['status'])

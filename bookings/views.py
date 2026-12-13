@@ -605,7 +605,7 @@ class DriverNotifyArrivingView(APIView):
 
         notify(
             NotificationEvent.DRIVER_ARRIVING,
-            f'{driver.full_name} is arriving shortly for your booking #{booking.pk}',
+            f'{driver.full_name} is arriving shortly for your booking {booking.reference}',
             user=booking.user, link_path='/account/bookings',
         )
 
@@ -643,7 +643,7 @@ class DriverBookingAcknowledgeView(APIView):
 
             notify(
                 NotificationEvent.DRIVER_ACKNOWLEDGED,
-                f'{driver.full_name} acknowledged booking #{booking.pk} for {booking.customer_name}',
+                f'{driver.full_name} acknowledged booking {booking.reference} for {booking.customer_name}',
                 organization=booking.vehicle.owner, link_path='/admin/bookings',
             )
         return Response(BookingSerializer(booking, context={'request': request}).data)

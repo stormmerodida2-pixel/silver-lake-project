@@ -7,6 +7,7 @@ import BookingPaymentCollector from '../../components/driver/BookingPaymentColle
 import WalkUpBookingModal from '../../components/driver/WalkUpBookingModal.vue'
 import { useDriverPortalStore } from '../../stores/driverPortal'
 import { confirmDialog } from '../../utils/dialogs'
+import { formatDateRange } from '../../utils/format'
 
 const driverPortal = useDriverPortalStore()
 
@@ -254,7 +255,7 @@ function openOnsiteModal() {
             <div>
               <p class="font-semibold text-foreground">{{ booking.customer_name }}</p>
               <p class="text-xs text-foreground-muted">
-                {{ booking.vehicle_name }} &middot; {{ booking.start_date }} to {{ booking.end_date }}
+                {{ booking.vehicle_name }} &middot; {{ formatDateRange(booking.start_date, booking.end_date) }}
               </p>
               <p class="text-xs text-foreground-subtle">
                 {{ booking.pickup_location }}

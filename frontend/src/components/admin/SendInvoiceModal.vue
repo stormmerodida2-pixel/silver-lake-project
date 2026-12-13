@@ -8,6 +8,7 @@ import { onUnmounted, reactive, ref, watch } from 'vue'
 import apiClient from '../../api/client'
 import { showToast } from '../../utils/dialogs'
 import PhoneInput from '../PhoneInput.vue'
+import { bookingRef } from '../../utils/bookingRef'
 
 const props = defineProps({
   modelValue: { type: Boolean, required: true },
@@ -255,7 +256,7 @@ function sentLabel(invoice) {
             <div>
               <h2 class="font-display text-xl font-bold text-foreground">Invoices</h2>
               <p class="mt-1 text-sm text-foreground-muted">
-                Booking #{{ booking.id }} · {{ booking.customer_name }} · {{ booking.vehicle_name }} · Balance KES
+                Booking {{ bookingRef(booking.id) }} · {{ booking.customer_name }} · {{ booking.vehicle_name }} · Balance KES
                 {{ Number(booking.balance_due).toLocaleString() }}
               </p>
             </div>

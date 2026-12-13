@@ -162,7 +162,7 @@
 
   <div class="section-title">Trip Details</div>
   <table class="data-table">
-    <tr><td width="160"><strong>Booking</strong></td><td>#{{ booking.id }}</td></tr>
+    <tr><td width="160"><strong>Booking</strong></td><td>{{ booking.reference }}</td></tr>
     <tr><td><strong>Vehicle</strong></td><td>{{ vehicle.name }} ({{ vehicle.category.name }})</td></tr>
     <tr><td><strong>Service</strong></td><td>{{ booking.get_service_type_display }}</td></tr>
     <tr><td><strong>Pickup Location</strong></td><td>{{ booking.pickup_location }}</td></tr>
