@@ -126,8 +126,18 @@ if SENTRY_DSN:
         traces_sample_rate=config('SENTRY_TRACES_SAMPLE_RATE', default=0.1, cast=float),
         # This app's own request bodies routinely carry driver licenses, ID documents, and
         # customer contact details - never let an error report also become a second place those
-        # end up, even inside SilverLake's own Sentry project.
-        send_default_pii=False,
+        # end up, even inside SilverLake's own Sentry project. sentry-sdk 3 replaced
+        # send_default_pii with data_collection, and its defaults collect everything (user
+        # identity, all request/response bodies), so every category is set explicitly here:
+        # no user identity, no cookies, no bodies; headers and query strings keep only keys
+        # outside Sentry's sensitive-name denylist (auth, token, password, session, ...).
+        data_collection={
+            'user_info': False,
+            'cookies': {'mode': 'off'},
+            'http_bodies': [],
+            'http_headers': {'request': {'mode': 'denylist'}},
+            'url_query_params': {'mode': 'denylist'},
+        },
     )
 
 # Django's own free, built-in alternative/complement to Sentry - an unhandled exception in any

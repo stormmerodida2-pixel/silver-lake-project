@@ -1,0 +1,34 @@
+# The packages SilverLake depends on directly. Edit THIS file, then regenerate the lock file
+# (requirements.txt, which the Dockerfile and CI install from) - see README "Python dependencies":
+#
+#   docker run --rm -e MYSQLCLIENT_CFLAGS=-I/usr/include/mysql -e MYSQLCLIENT_LDFLAGS=-lmysqlclient \
+#     -v "$PWD":/src:ro python:3.12-slim bash -c "pip install -q pip-tools && cp /src/requirements.in /tmp \
+#     && cd /tmp && pip-compile -q --strip-extras --no-header -o out.txt requirements.in && cat out.txt" \
+#     > /tmp/lock.txt
+#
+# then replace everything below the header comment in requirements.txt with /tmp/lock.txt.
+# (The two MYSQLCLIENT_* variables let mysqlclient report its version without installing MySQL's
+# C headers in the container; the real build still happens in the Dockerfile.)
+#
+# Resolved on Python 3.12 (the production image), so the lock matches what actually ships.
+
+Django==6.0.11
+djangorestframework
+djangorestframework-simplejwt
+django-cors-headers
+Pillow
+nh3
+python-decouple
+requests
+cryptography
+xhtml2pdf
+pywebpush
+
+# Production deployment - all safe to leave installed but unused in local dev, since each only
+# activates when its own env var is set (see settings/base.py and settings/.env.example).
+gunicorn
+whitenoise
+dj-database-url
+mysqlclient
+django-storages[s3]
+sentry-sdk

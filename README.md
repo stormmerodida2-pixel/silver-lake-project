@@ -65,6 +65,19 @@ python manage.py seed_demo_data --settings=settings.local
 Safe to re-run - it only adds data, keyed so it never duplicates itself or touches anything real
 already in the database.
 
+### Python dependencies
+
+`requirements.txt` is a generated lock file: every package, including the ones our packages pull
+in, is pinned to an exact version, so each deploy installs exactly what CI tested. Don't edit it by
+hand. The packages we choose live in `requirements.in`:
+
+1. Add, remove or change a line in `requirements.in`.
+2. Regenerate `requirements.txt` with the Docker command at the top of `requirements.in`. It
+   resolves on Python 3.12, the same as the production image.
+3. Run the tests (`python manage.py test`) and commit both files together.
+
+Local tooling (ruff) is pinned in `requirements-dev.txt`: `pip install -r requirements-dev.txt`.
+
 ### Auth
 
 Customers must register/log in (JWT, via `djangorestframework-simplejwt`) before creating a
