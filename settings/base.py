@@ -93,6 +93,8 @@ REST_FRAMEWORK = {
         'driver-application': '5/hour',
         'payment-dispute': '10/hour',
         'client-error-report': '20/min',
+        # Checking a discount code on the booking form. Plenty for typos; too slow to guess codes.
+        'discount-check': '20/hour',
     },
 }
 

@@ -135,3 +135,55 @@ class AdminDiscountCodeViewSetTests(APITestCase):
         response = self.client.delete(f'/api/admin/discounts/{code.id}/')
         self.assertEqual(response.status_code, 204)
         self.assertFalse(DiscountCode.objects.filter(pk=code.id).exists())
+
+
+class CheckDiscountCodeViewTests(APITestCase):
+    URL = '/api/discounts/check/'
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.user = User.objects.create_user(
+            username='checker@example.com', email='checker@example.com', password='pass12345!',
+        )
+        self.client.force_authenticate(self.user)
+        self.code = DiscountCode.objects.create(code='WELCOME500', discount_type=DiscountType.FIXED, value=Decimal('500'))
+
+    def test_valid_code_returns_its_value_without_using_it_up(self):
+        response = self.client.post(self.URL, {'code': ' welcome500 '}, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'code': 'WELCOME500', 'discount_type': 'fixed', 'value': '500.00'})
+        self.code.refresh_from_db()
+        self.assertFalse(self.code.is_redeemed)
+
+    def test_unknown_used_or_inactive_codes_are_refused(self):
+        DiscountCode.objects.create(code='USED', value=Decimal('100'), is_redeemed=True)
+        DiscountCode.objects.create(code='OFF', value=Decimal('100'), is_active=False)
+        for code in ('NOPE', 'USED', 'OFF', 'X' * 30):
+            response = self.client.post(self.URL, {'code': code}, format='json')
+            self.assertEqual(response.status_code, 400, code)
+            self.assertIn('invalid', response.json()['detail'])
+
+    def test_blank_code_asks_for_one(self):
+        response = self.client.post(self.URL, {'code': '  '}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()['detail'], 'Enter a discount code.')
+
+    def test_signed_out_visitors_cannot_check_codes(self):
+        self.client.force_authenticate(None)
+        response = self.client.post(self.URL, {'code': 'WELCOME500'}, format='json')
+        self.assertEqual(response.status_code, 401)
+
+    def test_repeated_checks_are_throttled(self):
+        from rest_framework.throttling import ScopedRateThrottle
+
+        original = ScopedRateThrottle.THROTTLE_RATES.get('discount-check')
+        ScopedRateThrottle.THROTTLE_RATES['discount-check'] = '3/hour'
+        try:
+            for _ in range(3):
+                self.client.post(self.URL, {'code': 'GUESS'}, format='json')
+            response = self.client.post(self.URL, {'code': 'WELCOME500'}, format='json')
+        finally:
+            ScopedRateThrottle.THROTTLE_RATES['discount-check'] = original
+        self.assertEqual(response.status_code, 429)
