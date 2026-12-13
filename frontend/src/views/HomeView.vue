@@ -97,6 +97,8 @@ onMounted(() => {
 const totalTripsCompleted = computed(() =>
   catalog.vehicles.reduce((sum, vehicle) => sum + (vehicle.trips_completed || 0), 0),
 )
+const FLEET_SIZE_WORTH_SHOWING = 10
+const showFleetSize = computed(() => catalog.vehicles.length >= FLEET_SIZE_WORTH_SHOWING)
 const averageRating = computed(() => {
   if (!catalog.reviews.length) return null
   const total = catalog.reviews.reduce((sum, review) => sum + review.rating, 0)
@@ -193,17 +195,27 @@ const howItWorks = [
             </RouterLink>
           </div>
 
-          <p v-if="averageRating" class="mt-4 flex items-center gap-1.5 text-sm text-slate-200">
+          <p v-if="averageRating" class="mt-4 flex items-center gap-1.5 text-sm text-slate-200 sm:hidden">
             <span class="font-semibold text-white">{{ averageRating }}<span class="text-gold-400">&#9733;</span></span>
             <span>from {{ catalog.reviews.length }} review{{ catalog.reviews.length === 1 ? '' : 's' }}</span>
           </p>
 
+          <!-- Leads with the rating: a small fleet count ("5 vehicles") undersells the business, so
+               it only appears once the fleet reaches FLEET_SIZE_WORTH_SHOWING. -->
           <dl
-            v-if="catalog.vehicles.length || totalTripsCompleted > 0"
+            v-if="averageRating || showFleetSize || totalTripsCompleted > 0"
             class="mt-10 hidden flex-wrap gap-x-10 gap-y-4 border-t border-white/20 pt-6 sm:flex"
           >
-            <div v-if="catalog.vehicles.length">
-              <dt class="font-display text-2xl font-bold text-white">{{ catalog.vehicles.length }}+</dt>
+            <div v-if="averageRating">
+              <dt class="font-display text-2xl font-bold text-white">
+                {{ averageRating }}<span class="text-gold-400">&#9733;</span>
+              </dt>
+              <dd class="text-xs uppercase tracking-wide text-slate-300">
+                From {{ catalog.reviews.length }} review{{ catalog.reviews.length === 1 ? '' : 's' }}
+              </dd>
+            </div>
+            <div v-if="showFleetSize">
+              <dt class="font-display text-2xl font-bold text-white">{{ catalog.vehicles.length }}</dt>
               <dd class="text-xs uppercase tracking-wide text-slate-300">Vehicles in the fleet</dd>
             </div>
             <div v-if="totalTripsCompleted > 0">

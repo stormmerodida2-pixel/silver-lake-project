@@ -56,7 +56,7 @@ def escalate_unacknowledged_bookings():
         booking.save(update_fields=['ack_escalated_at'])
         notify(
             NotificationEvent.ACKNOWLEDGMENT_OVERDUE,
-            f'Driver has not acknowledged booking #{booking.pk} within the deadline',
+            f'Driver has not acknowledged booking {booking.reference} within the deadline',
             organization=booking.vehicle.owner,
             link_path=f'/admin/bookings?search={quote(booking.customer_name)}',
         )
@@ -207,7 +207,7 @@ def remind_aging_corporate_invoices():
         send_corporate_invoice_aging_staff_notification_email(booking)
         notify(
             NotificationEvent.CORPORATE_INVOICE_AGING,
-            f'KES {booking.balance_due:,.2f} still owed by {booking.corporate_account.name} — booking #{booking.pk}',
+            f'KES {booking.balance_due:,.2f} still owed by {booking.corporate_account.name} — booking {booking.reference}',
             organization=booking.vehicle.owner, link_path='/admin/bookings',
         )
 

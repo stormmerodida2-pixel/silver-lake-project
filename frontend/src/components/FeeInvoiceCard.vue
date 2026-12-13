@@ -7,6 +7,7 @@ import { computed, onUnmounted, ref } from 'vue'
 
 import apiClient from '../api/client'
 import PhoneInput from './PhoneInput.vue'
+import { bookingRef } from '../utils/bookingRef'
 
 const props = defineProps({
   invoice: { type: Object, required: true },
@@ -135,7 +136,7 @@ const action = (name, path, body) =>
       </thead>
       <tbody class="divide-y divide-border-subtle text-foreground-secondary">
         <tr v-for="line in invoice.lines" :key="line.booking_id">
-          <td class="py-1">#{{ line.booking_id }} {{ line.vehicle_name }}</td>
+          <td class="py-1">{{ bookingRef(line.booking_id) }} {{ line.vehicle_name }}</td>
           <td>{{ line.end_date }}</td>
           <td class="text-right">{{ kes(line.fare) }}</td>
           <td class="text-right">{{ kes(line.fee_amount) }} ({{ Number(line.fee_percent) }}%)</td>

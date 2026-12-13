@@ -11,7 +11,7 @@ before this booking's payout goes out (or again, if it's already been paid).</p>
   </tr>
   <tr>
     <td style="padding:6px 0; color:#64748b;">Booking</td>
-    <td style="padding:6px 0;">#{{ booking_id }} — {{ customer_name }}</td>
+    <td style="padding:6px 0;">{{ booking_id|booking_ref }} — {{ customer_name }}</td>
   </tr>
   <tr>
     <td style="padding:6px 0; color:#64748b;">Driver</td>

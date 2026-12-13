@@ -3,7 +3,7 @@
 <p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
 <p style="margin:0 0 16px;">
   Just a reminder that you're still holding <strong>KES {{ amount }}</strong> in cash collected from
-  {{ customer_name }} on booking #{{ booking_id }} - please deposit it to
+  {{ customer_name }} on booking {{ booking_id|booking_ref }} - please deposit it to
   {% if paybill_number %}Paybill <strong>{{ paybill_number }}</strong>{% if paybill_account %} (Account No. <strong>{{ paybill_account }}</strong>){% endif %}{% else %}SilverLake's account (ask the office for the details){% endif %}
   as soon as you can.
 </p>

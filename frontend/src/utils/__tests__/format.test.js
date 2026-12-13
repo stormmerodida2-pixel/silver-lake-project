@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { ordinal } from '../format'
+import { bookingRef } from '../bookingRef'
+import { formatDateRange, ordinal } from '../format'
 
 describe('ordinal', () => {
   it('formats the common cases', () => {
@@ -23,5 +24,28 @@ describe('ordinal', () => {
     expect(ordinal(23)).toBe('23rd')
     expect(ordinal(100)).toBe('100th')
     expect(ordinal(111)).toBe('111th')
+  })
+})
+
+describe('formatDateRange', () => {
+  it('shows the year once for a trip within one year', () => {
+    expect(formatDateRange('2027-10-19', '2027-10-22')).toBe('19 Oct – 22 Oct 2027')
+  })
+  it('shows both years when the trip crosses New Year', () => {
+    expect(formatDateRange('2026-12-28', '2027-01-02')).toBe('28 Dec 2026 – 2 Jan 2027')
+  })
+  it('shows a one-day trip as a single date', () => {
+    expect(formatDateRange('2027-03-05', '2027-03-05')).toBe('5 Mar 2027')
+  })
+  it('falls back to the raw values when they are not dates', () => {
+    expect(formatDateRange('soon', '')).toBe('soon')
+  })
+})
+
+describe('bookingRef', () => {
+  it('pads to four digits with the SL- prefix', () => {
+    expect(bookingRef(42)).toBe('SL-0042')
+    expect(bookingRef(12345)).toBe('SL-12345')
+    expect(bookingRef(null)).toBe('')
   })
 })

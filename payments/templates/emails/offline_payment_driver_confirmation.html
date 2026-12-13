@@ -3,7 +3,7 @@
 <p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
 <p style="margin:0 0 16px;">
   This confirms we've recorded the <strong>{{ method_label|lower }} payment of KES {{ amount }}</strong>
-  you took for {{ customer_name }} on booking #{{ booking_id }}.
+  you took for {{ customer_name }} on booking {{ booking_id|booking_ref }}.
 </p>
 <p style="margin:0 0 16px; font-size:14px; color:#334155;">
   Remaining balance on this booking: <strong>KES {{ balance_due }}</strong>.

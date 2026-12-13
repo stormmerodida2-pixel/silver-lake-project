@@ -10,6 +10,8 @@ import PaymentSuccess from '../components/payments/PaymentSuccess.vue'
 import PhoneInput from '../components/PhoneInput.vue'
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { describeDestination, platformDestination } from '../utils/paymentDestination'
+import { bookingRef } from '../utils/bookingRef'
+import { formatDateRange } from '../utils/format'
 
 const route = useRoute()
 
@@ -229,7 +231,7 @@ onMounted(loadBooking)
             {{ booking.vehicle_name
             }}<span v-if="booking.driver_name"> &middot; Driver: {{ booking.driver_name }}</span>
           </p>
-          <p class="text-sm text-foreground-subtle">{{ booking.start_date }} to {{ booking.end_date }}</p>
+          <p class="text-sm text-foreground-subtle">{{ formatDateRange(booking.start_date, booking.end_date) }}</p>
 
           <div class="mt-4 space-y-1 border-t border-border-subtle pt-4 text-sm">
             <div class="flex justify-between text-foreground-muted">
@@ -416,7 +418,7 @@ onMounted(loadBooking)
             <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
               <PaymentDetails :destination="destination" />
               <p class="mt-2 text-xs text-foreground-subtle">
-                Use your name and booking #{{ booking.id }} as the transfer reference, so we can match your payment.
+                Use your name and booking {{ bookingRef(booking.id) }} as the transfer reference, so we can match your payment.
               </p>
             </div>
 

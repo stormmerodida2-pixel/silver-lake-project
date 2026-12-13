@@ -19,6 +19,8 @@ import { CARD_ENABLED, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 import { describeDestination, platformDestination } from '../utils/paymentDestination'
 import { showToast } from '../utils/dialogs'
 import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
+import { bookingRef } from '../utils/bookingRef'
+import { formatDateRange } from '../utils/format'
 
 const route = useRoute()
 const catalog = useCatalogStore()
@@ -94,6 +96,31 @@ const payOption = ref('deposit') // 'deposit' | 'full'
 const step = ref('form') // form -> confirmed -> paying
 const submitting = ref(false)
 const error = ref('')
+
+// The browser's own "Please fill in this field" bubble is easy to miss, so also say which field
+// it is, next to the Confirm button where the customer is looking. The browser fires `invalid`
+// for every bad field at once; only the first (topmost) one is named.
+let invalidNamedThisSubmit = false
+function fieldLabel(field) {
+  for (let el = field.parentElement; el && el.tagName !== 'FORM'; el = el.parentElement) {
+    const label = el.querySelector(':scope > label')
+    if (!label) continue
+    const text = label.textContent.replace(/\s+/g, ' ').trim()
+    // 'Your name' -> 'your name', but 'National ID or passport copy' keeps its capital.
+    return /^[A-Z][a-z]/.test(text) && !text.startsWith('National') ? text[0].toLowerCase() + text.slice(1) : text
+  }
+  return 'the highlighted field'
+}
+function onFieldInvalid(event) {
+  if (invalidNamedThisSubmit) return
+  invalidNamedThisSubmit = true
+  setTimeout(() => (invalidNamedThisSubmit = false))
+  const field = event.target
+  const label = fieldLabel(field)
+  error.value = field.validity?.valueMissing
+    ? `Please fill in ${label}.`
+    : `Please check ${label}: ${field.validationMessage}`
+}
 
 // Item 1 of the payment polish: the prompt goes to the account holder's own number by default,
 // shown masked with a "Change" link, so the usual payment is a single tap.
@@ -647,6 +674,7 @@ async function declareBankTransfer() {
             v-if="step === 'form'"
             class="space-y-5 rounded-2xl border border-border-subtle bg-surface p-6 sm:p-8"
             @submit.prevent="submitBooking"
+            @invalid.capture="onFieldInvalid"
           >
             <div>
               <label class="mb-1 block text-sm text-foreground-muted">Service type</label>
@@ -818,7 +846,7 @@ async function declareBankTransfer() {
               </p>
             </div>
 
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid gap-4 sm:grid-cols-2">
               <div>
                 <label class="mb-1 block text-sm text-foreground-muted">{{
                   bookingFor === 'someone_else' ? "Rider's name" : 'Your name'
@@ -902,6 +930,22 @@ async function declareBankTransfer() {
 
             <p v-if="error" class="text-sm text-danger">{{ error }}</p>
 
+            <!-- Phones and tablets: the summary card sits below the form, so repeat the total here
+                 and nobody confirms without seeing what they'll pay. -->
+            <div
+              v-if="showSidebar && totalDays"
+              class="flex items-baseline justify-between gap-3 rounded-md border border-border-subtle bg-surface-2 px-4 py-3 lg:hidden"
+              data-testid="mobile-trip-total"
+            >
+              <span class="text-sm text-foreground-muted">
+                Trip total · {{ totalDays }} day{{ totalDays > 1 ? 's' : '' }}
+                <span class="block text-xs text-foreground-subtle">
+                  30% deposit KES {{ Math.round(totalCost * 0.3).toLocaleString() }}
+                </span>
+              </span>
+              <span class="text-lg font-bold text-accent-strong">KES {{ totalCost.toLocaleString() }}</span>
+            </div>
+
             <button
               type="submit"
               :disabled="submitting"
@@ -924,7 +968,7 @@ async function declareBankTransfer() {
               <div>
                 <h2 class="font-display text-xl font-bold text-foreground">Booking Received</h2>
                 <p class="mt-1 text-sm text-foreground-subtle">
-                  Reference <span class="font-mono text-foreground-secondary">#{{ booking?.id }}</span>
+                  Reference <span class="font-mono text-foreground-secondary">{{ bookingRef(booking?.id) }}</span>
                 </p>
               </div>
             </div>
@@ -1174,7 +1218,7 @@ async function declareBankTransfer() {
                 <div class="rounded-md border border-border bg-surface-2 p-4 text-sm text-foreground-secondary">
                   <PaymentDetails :destination="destination" />
                   <p class="mt-2 text-xs text-foreground-subtle">
-                    Use your name and booking #{{ booking?.id }} as the transfer reference, so we can match your
+                    Use your name and booking {{ bookingRef(booking?.id) }} as the transfer reference, so we can match your
                     payment.
                   </p>
                 </div>
@@ -1315,7 +1359,7 @@ async function declareBankTransfer() {
               <PaymentSuccess
                 :amount-label="`KES ${amountToPay.toLocaleString()}`"
                 :receipt="mpesaReceipt"
-                :message="`Booking #${booking?.id} is confirmed. We've sent a confirmation to your email if you gave us one.`"
+                :message="`Booking ${bookingRef(booking?.id)} is confirmed. We've sent a confirmation to your email if you gave us one.`"
                 :next-steps="nextSteps"
                 :downloading="downloadingReceipt"
                 @download="downloadReceipt"
@@ -1462,7 +1506,11 @@ async function declareBankTransfer() {
                     <rect x="4" y="5" width="16" height="15" rx="2" stroke-linecap="round" stroke-linejoin="round" />
                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 10h16M8 3v4M16 3v4" />
                   </svg>
-                  <span>{{ form.start_date || '?' }} <template v-if="form.end_date"> to {{ form.end_date }}</template></span>
+                  <span>{{
+                    form.start_date && form.end_date
+                      ? formatDateRange(form.start_date, form.end_date)
+                      : form.start_date || form.end_date
+                  }}</span>
                 </p>
                 <p v-if="form.pickup_location" class="flex items-start gap-2">
                   <svg class="mt-0.5 h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">

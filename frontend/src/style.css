@@ -80,6 +80,9 @@
 html {
   overflow-y: scroll;
   color-scheme: dark;
+  /* Keeps anything scrolled to (the browser's "please fill in" jump, #anchors) clear of the
+     sticky top menu instead of hidden underneath it. */
+  scroll-padding-top: 5.5rem;
 }
 
 body {

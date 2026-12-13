@@ -4,6 +4,7 @@ import { onMounted, reactive, ref } from 'vue'
 import apiClient from '../../api/client'
 import { useAdminList } from '../../composables/useAdminList'
 import { confirmDialog } from '../../utils/dialogs'
+import { bookingRef } from '../../utils/bookingRef'
 
 const { items: codes, loading, error, load } = useAdminList('/admin/discounts/')
 const busyId = ref(null)
@@ -127,7 +128,7 @@ onMounted(() => {
                 v-if="code.is_redeemed"
                 class="rounded-full bg-slate-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-foreground-muted"
               >
-                Used{{ code.redeemed_booking_id ? ` - Booking #${code.redeemed_booking_id}` : '' }}
+                Used{{ code.redeemed_booking_id ? ` - Booking ${bookingRef(code.redeemed_booking_id)}` : '' }}
               </span>
               <span
                 v-else

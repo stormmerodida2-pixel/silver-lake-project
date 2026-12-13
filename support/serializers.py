@@ -64,7 +64,7 @@ class AdminSupportTicketSerializer(serializers.ModelSerializer):
         if not obj.booking_id:
             return None
         booking = obj.booking
-        return f'#{booking.pk} - {booking.vehicle.name} ({booking.start_date} to {booking.end_date})'
+        return f'{booking.reference} - {booking.vehicle.name} ({booking.start_date} to {booking.end_date})'
 
     def get_resolved_by_name(self, obj):
         if not obj.resolved_by_id:

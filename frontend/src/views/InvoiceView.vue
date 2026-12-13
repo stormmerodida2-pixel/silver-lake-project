@@ -11,6 +11,7 @@ import PaymentDetails from '../components/PaymentDetails.vue'
 import MpesaWaiting from '../components/payments/MpesaWaiting.vue'
 import PayeeLine from '../components/payments/PayeeLine.vue'
 import PhoneInput from '../components/PhoneInput.vue'
+import { bookingRef } from '../utils/bookingRef'
 
 const route = useRoute()
 const token = route.params.token
@@ -154,7 +155,7 @@ async function payNow() {
             <div class="flex justify-between gap-4">
               <dt class="text-foreground-subtle">Trip</dt>
               <dd class="text-right text-foreground">
-                {{ invoice.vehicle_name }} · {{ invoice.service_type }} · booking #{{ invoice.booking_id }}
+                {{ invoice.vehicle_name }} · {{ invoice.service_type }} · booking {{ bookingRef(invoice.booking_id) }}
               </dd>
             </div>
             <div class="flex justify-between gap-4">

@@ -5,7 +5,8 @@ import apiClient from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { useCatalogStore } from '../stores/catalog'
 import { showToast } from '../utils/dialogs'
-import { ordinal } from '../utils/format'
+import { formatDateRange, ordinal } from '../utils/format'
+import { bookingRef } from '../utils/bookingRef'
 
 // Async, not a static import - Leaflet (~150KB) is only actually needed once someone clicks
 // "Track" on an active booking, which most visits to this page never do. A static import would
@@ -270,10 +271,11 @@ onMounted(() => {
           <div class="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h3 class="font-display text-lg font-bold text-foreground">{{ booking.vehicle_name }}</h3>
+              <p class="font-mono text-xs text-foreground-subtle">{{ bookingRef(booking.id) }}</p>
               <p v-if="isBookedForSomeoneElse(booking)" class="text-sm font-semibold text-accent">
                 Booking for {{ booking.customer_name }}
               </p>
-              <p class="text-sm text-foreground-subtle">{{ booking.start_date }} to {{ booking.end_date }}</p>
+              <p class="text-sm text-foreground-subtle">{{ formatDateRange(booking.start_date, booking.end_date) }}</p>
               <p class="text-sm text-foreground-subtle">{{ booking.pickup_location }}</p>
             </div>
             <span class="text-sm font-semibold uppercase" :class="statusStyles[booking.status]">

@@ -5,6 +5,7 @@ import apiClient from '../../api/client'
 import { useAdminList } from '../../composables/useAdminList'
 import { useAuthStore } from '../../stores/auth'
 import { confirmDialog, promptDialog } from '../../utils/dialogs'
+import { bookingRef } from '../../utils/bookingRef'
 
 const auth = useAuthStore()
 const { items: payouts, nextUrl, loading, loadingMore, error, load, loadMore } = useAdminList('/admin/payouts/')
@@ -202,7 +203,7 @@ onMounted(load)
                 </span>
               </td>
               <td class="px-4 py-3 text-foreground-secondary">
-                #{{ payout.booking_id }}
+                {{ bookingRef(payout.booking_id) }}
                 <div class="text-xs text-foreground-subtle">{{ payout.customer_name }}</div>
               </td>
               <td class="px-4 py-3 text-foreground-secondary">KES {{ Number(payout.amount).toLocaleString() }}</td>

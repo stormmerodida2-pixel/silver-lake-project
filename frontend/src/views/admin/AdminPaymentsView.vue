@@ -3,6 +3,7 @@ import { onMounted, reactive, ref } from 'vue'
 
 import apiClient from '../../api/client'
 import { useAdminList } from '../../composables/useAdminList'
+import { bookingRef } from '../../utils/bookingRef'
 
 const filters = reactive({ search: '', method: '', status: '' })
 const { items: payments, nextUrl, loading, loadingMore, error, load, loadMore } = useAdminList('/payments/', filters)
@@ -170,7 +171,7 @@ onMounted(load)
         </thead>
         <tbody class="divide-y divide-border-subtle bg-page">
           <tr v-for="payment in payments" :key="payment.id">
-            <td class="px-4 py-3 text-foreground">#{{ payment.booking }}</td>
+            <td class="px-4 py-3 text-foreground">{{ bookingRef(payment.booking) }}</td>
             <td class="px-4 py-3">
               <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold" :class="methodBadge[payment.method]">
                 {{ methodLabel[payment.method] || payment.method }}
