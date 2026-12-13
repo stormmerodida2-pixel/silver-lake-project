@@ -1,20 +1,161 @@
-Django==6.0.11
-djangorestframework
-djangorestframework-simplejwt
-django-cors-headers
-Pillow
-nh3
-python-decouple
-requests
-cryptography
-xhtml2pdf
-pywebpush
-
-# Production deployment - all safe to leave installed but unused in local dev, since each only
-# activates when its own env var is set (see settings/base.py and settings/.env.example).
-gunicorn
-whitenoise
-dj-database-url
-mysqlclient
-django-storages[s3]
-sentry-sdk
+# GENERATED LOCK FILE - do not edit by hand. Every package (including what our packages pull in)
+# is pinned to an exact version, so a deploy installs exactly what was tested, never whatever
+# was released that morning. The Dockerfile and CI install from this file.
+#
+# To add, remove or upgrade a package: edit requirements.in, then regenerate this file with the
+# command at the top of requirements.in (resolved on Python 3.12, the production image).
+#
+aiohappyeyeballs==2.7.1
+    # via aiohttp
+aiohttp==3.14.5
+    # via pywebpush
+aiosignal==1.4.0
+    # via aiohttp
+arabic-reshaper==3.1.0
+    # via xhtml2pdf
+asgiref==3.13.0
+    # via
+    #   django
+    #   django-cors-headers
+attrs==26.1.0
+    # via aiohttp
+boto3==1.44.23
+    # via django-storages
+botocore==1.44.23
+    # via
+    #   boto3
+    #   s3transfer
+certifi==2026.11.20
+    # via
+    #   requests
+    #   sentry-sdk
+cffi==2.1.1
+    # via cryptography
+charset-normalizer==3.5.3
+    # via
+    #   reportlab
+    #   requests
+cryptography==51.0.1
+    # via
+    #   -r requirements.in
+    #   http-ece
+    #   py-vapid
+    #   pywebpush
+cssselect2==0.10.1
+    # via svglib
+dj-database-url==3.1.2
+    # via -r requirements.in
+django==6.0.11
+    # via
+    #   -r requirements.in
+    #   dj-database-url
+    #   django-cors-headers
+    #   django-storages
+    #   djangorestframework
+    #   djangorestframework-simplejwt
+django-cors-headers==4.9.0
+    # via -r requirements.in
+django-storages==1.14.6
+    # via -r requirements.in
+djangorestframework==3.18.3
+    # via
+    #   -r requirements.in
+    #   djangorestframework-simplejwt
+djangorestframework-simplejwt==5.5.1
+    # via -r requirements.in
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+gunicorn==27.0.1
+    # via -r requirements.in
+html5lib==1.1
+    # via xhtml2pdf
+http-ece==1.2.2
+    # via pywebpush
+idna==3.22
+    # via
+    #   requests
+    #   yarl
+jmespath==1.1.0
+    # via
+    #   boto3
+    #   botocore
+lxml==6.2.1
+    # via svglib
+multidict==7.2.1
+    # via
+    #   aiohttp
+    #   yarl
+mysqlclient==2.3.2
+    # via -r requirements.in
+nh3==0.3.8
+    # via -r requirements.in
+pillow==13.0.0
+    # via
+    #   -r requirements.in
+    #   reportlab
+    #   svglib
+    #   xhtml2pdf
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+py-vapid==1.9.6
+    # via pywebpush
+pycparser==3.12
+    # via cffi
+pyjwt==2.15.1
+    # via djangorestframework-simplejwt
+pypdf==7.3.1
+    # via xhtml2pdf
+python-dateutil==2.9.0.post0
+    # via botocore
+python-decouple==3.8
+    # via -r requirements.in
+pywebpush==2.5.0
+    # via -r requirements.in
+reportlab==5.1.3
+    # via
+    #   svglib
+    #   xhtml2pdf
+requests==2.34.2
+    # via
+    #   -r requirements.in
+    #   pywebpush
+s3transfer==0.19.3
+    # via boto3
+sentry-sdk==3.1.0
+    # via -r requirements.in
+six==1.17.0
+    # via
+    #   html5lib
+    #   python-dateutil
+sqlparse==0.6.1
+    # via django
+svglib==2.5.0
+    # via xhtml2pdf
+tinycss2==1.5.1
+    # via
+    #   cssselect2
+    #   svglib
+typing-extensions==4.16.0
+    # via
+    #   aiohttp
+    #   aiosignal
+urllib3==2.8.0
+    # via
+    #   botocore
+    #   requests
+    #   sentry-sdk
+webencodings==0.6.1
+    # via
+    #   cssselect2
+    #   html5lib
+    #   tinycss2
+whitenoise==6.12.0
+    # via -r requirements.in
+xhtml2pdf==0.2.29
+    # via -r requirements.in
+yarl==1.25.1
+    # via aiohttp
