@@ -14,3 +14,13 @@ export function calculateEstimatedCost(pricePerDay, totalDays, serviceType) {
   if (serviceType !== 'self_drive') return base
   return Math.round(base * (1 + SELF_DRIVE_SURCHARGE_PERCENT / 100) * 100) / 100
 }
+
+// The KES a checked discount code takes off a subtotal - mirrors DiscountCode.compute_discount on
+// the backend: a percentage of the subtotal (rounded to cents) or a fixed amount, never more than
+// the subtotal itself. `code` is the { discount_type, value } returned by /discounts/check/.
+export function calculateCodeDiscount(subtotal, code) {
+  if (!code || !subtotal) return 0
+  const value = Number(code.value)
+  const raw = code.discount_type === 'percent' ? Math.round(subtotal * value) / 100 : value
+  return Math.min(raw, subtotal)
+}

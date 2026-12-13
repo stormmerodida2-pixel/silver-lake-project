@@ -18,7 +18,12 @@ import { usePaymentConfig } from '../utils/paymentConfig'
 import { CARD_ENABLED, PAYBILL_METHOD_LABEL } from '../utils/paymentDetails'
 import { describeDestination, platformDestination } from '../utils/paymentDestination'
 import { showToast } from '../utils/dialogs'
-import { calculateEstimatedCost, calculateTotalDays, SELF_DRIVE_SURCHARGE_PERCENT } from '../utils/pricing'
+import {
+  calculateCodeDiscount,
+  calculateEstimatedCost,
+  calculateTotalDays,
+  SELF_DRIVE_SURCHARGE_PERCENT,
+} from '../utils/pricing'
 import { bookingRef } from '../utils/bookingRef'
 import { formatDateRange } from '../utils/format'
 
@@ -434,7 +439,39 @@ const protectionPlanCost = computed(() => {
   return totalDays.value * Number(selectedProtectionPlan.value.price_per_day)
 })
 
-const totalCost = computed(() => surchargedCost.value + protectionPlanCost.value)
+// ── Discount code check ──────────────────────────────────────────────────────
+// "Apply" looks the code up (POST /discounts/check/) so the saving shows before Confirm. It
+// doesn't claim the code: that still happens when the booking is created, and the server
+// recomputes everything then. Editing the code after applying it clears the preview.
+const appliedCode = ref(null)
+const codeChecking = ref(false)
+const codeMessage = ref('')
+const normalizedCode = computed(() => form.discount_code.trim().toUpperCase())
+watch(normalizedCode, (code) => {
+  if (appliedCode.value && code !== appliedCode.value.code) appliedCode.value = null
+  codeMessage.value = ''
+})
+async function applyDiscountCode() {
+  if (!normalizedCode.value || codeChecking.value) return
+  codeChecking.value = true
+  codeMessage.value = ''
+  try {
+    const { data } = await apiClient.post('/discounts/check/', { code: normalizedCode.value })
+    appliedCode.value = data
+  } catch (err) {
+    appliedCode.value = null
+    codeMessage.value =
+      err.response?.status === 429
+        ? 'Too many tries. Please wait a while and try again.'
+        : err.response?.data?.detail || "We couldn't check that code. Please try again."
+  } finally {
+    codeChecking.value = false
+  }
+}
+// Taken off the vehicle cost before the protection plan is added, like Booking.save().
+const codeDiscount = computed(() => calculateCodeDiscount(surchargedCost.value, appliedCode.value))
+
+const totalCost = computed(() => surchargedCost.value - codeDiscount.value + protectionPlanCost.value)
 
 const amountToPay = computed(() => {
   if (!booking.value) return 0
@@ -917,15 +954,35 @@ async function declareBankTransfer() {
 
             <div>
               <label class="mb-1 block text-sm text-foreground-muted">Discount Code (optional)</label>
-              <input
-                v-model="form.discount_code"
-                type="text"
-                placeholder="e.g. WELCOME500"
-                class="w-full rounded-md border border-border bg-surface-2 px-3 py-2 text-sm uppercase text-foreground placeholder-foreground-subtle placeholder:normal-case focus:border-accent-border focus:outline-none"
-              />
-              <p class="mt-1 text-xs text-foreground-subtle">
-                Applied automatically when you book - it'll show on your total below.
+              <div class="flex gap-2">
+                <input
+                  v-model="form.discount_code"
+                  type="text"
+                  placeholder="e.g. WELCOME500"
+                  maxlength="20"
+                  class="min-w-0 flex-1 rounded-md border border-border bg-surface-2 px-3 py-2 text-sm uppercase text-foreground placeholder-foreground-subtle placeholder:normal-case focus:border-accent-border focus:outline-none"
+                  @keydown.enter.prevent="applyDiscountCode"
+                />
+                <button
+                  type="button"
+                  :disabled="!normalizedCode || codeChecking || !!appliedCode"
+                  class="shrink-0 rounded-md border border-accent-border px-4 py-2 text-sm font-semibold text-accent transition hover:bg-accent-bg hover:text-on-accent disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-accent"
+                  @click="applyDiscountCode"
+                >
+                  {{ codeChecking ? 'Checking…' : appliedCode ? 'Applied' : 'Apply' }}
+                </button>
+              </div>
+              <p v-if="appliedCode" class="mt-1 text-xs font-semibold text-success" data-testid="discount-applied">
+                ✓ {{ appliedCode.code }}:
+                <template v-if="codeDiscount">KES {{ codeDiscount.toLocaleString() }} off</template>
+                <template v-else-if="appliedCode.discount_type === 'percent'">{{ Number(appliedCode.value) }}% off</template>
+                <template v-else>KES {{ Number(appliedCode.value).toLocaleString() }} off</template>
+                <span class="font-normal text-foreground-subtle"> · it's yours once you confirm the booking</span>
               </p>
+              <p v-else-if="codeMessage" class="mt-1 text-xs text-danger" data-testid="discount-error">
+                {{ codeMessage }}
+              </p>
+              <p v-else class="mt-1 text-xs text-foreground-subtle">Tap Apply to see your saving before you book.</p>
             </div>
 
             <p v-if="error" class="text-sm text-danger">{{ error }}</p>
@@ -940,7 +997,8 @@ async function declareBankTransfer() {
               <span class="text-sm text-foreground-muted">
                 Trip total · {{ totalDays }} day{{ totalDays > 1 ? 's' : '' }}
                 <span class="block text-xs text-foreground-subtle">
-                  30% deposit KES {{ Math.round(totalCost * 0.3).toLocaleString() }}
+                  <template v-if="codeDiscount">KES {{ codeDiscount.toLocaleString() }} off · </template>30% deposit
+                  KES {{ Math.round(totalCost * 0.3).toLocaleString() }}
                 </span>
               </span>
               <span class="text-lg font-bold text-accent-strong">KES {{ totalCost.toLocaleString() }}</span>
@@ -1540,6 +1598,10 @@ async function declareBankTransfer() {
                 <div v-if="totalDays && form.service_type === 'self_drive'" class="flex justify-between text-foreground-muted">
                   <span>Self-drive surcharge ({{ SELF_DRIVE_SURCHARGE_PERCENT }}%)</span>
                   <span>+ KES {{ (surchargedCost - baseCost).toLocaleString() }}</span>
+                </div>
+                <div v-if="totalDays && codeDiscount" class="flex justify-between text-success">
+                  <span>Discount ({{ appliedCode.code }})</span>
+                  <span>− KES {{ codeDiscount.toLocaleString() }}</span>
                 </div>
                 <div
                   v-if="totalDays"
