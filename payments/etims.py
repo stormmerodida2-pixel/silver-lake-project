@@ -40,6 +40,9 @@ BASE_URLS = {
     'sandbox': 'https://etims-api-sbx.kra.go.ke/etims-api',
     'production': 'https://etims-api.kra.go.ke/etims-api',
 }
+# KRA's OSCU spec puts the API under /etims-api; its sign-up guide shows it at the host root.
+# On a 404 (nothing processed) the other form is tried, and the one that answers is remembered.
+_working_base = {}
 TIMEOUT_SECONDS = 30
 SEND_BATCH = 25
 MAX_ATTEMPTS = 8  # then it waits for an admin (about a day of retries)
@@ -106,7 +109,7 @@ def _post(row, path, body, with_key=True):
         headers['cmcKey'] = row.cmc_key
         payload['cmcKey'] = row.cmc_key
     try:
-        response = requests.post(BASE_URLS[row.environment] + path, json=payload, headers=headers, timeout=TIMEOUT_SECONDS)
+        response = _post_any_base(row.environment, path, payload, headers)
         reply = response.json()
     except (requests.RequestException, ValueError) as exc:
         raise EtimsUnreachable(f'KRA eTIMS could not be reached ({type(exc).__name__}).') from exc
@@ -118,6 +121,18 @@ def _post(row, path, body, with_key=True):
     data = reply.get('data') or {}
     # KRA's own samples carry stray spaces in some keys ("curRcptNo ").
     return {str(k).strip(): v for k, v in data.items()} if isinstance(data, dict) else data
+
+
+def _post_any_base(environment, path, payload, headers):
+    spec = BASE_URLS[environment]
+    bases = [_working_base.get(environment, spec)]
+    bases.append(spec.removesuffix('/etims-api') if bases[0] == spec else spec)
+    for base in bases:
+        response = requests.post(base + path, json=payload, headers=headers, timeout=TIMEOUT_SECONDS)
+        if response.status_code != 404:
+            _working_base[environment] = base
+            return response
+    return response
 
 
 # --- Setup: initialize the device, register the items ------------------------------------------

@@ -165,6 +165,18 @@ class EtimsQueueAndSendTests(EtimsTestData, TestCase):
         inv.refresh_from_db()
         self.assertEqual((inv.status, inv.invoice_no, inv.attempts), ('sent', 1, 2))
 
+    def test_falls_back_to_the_api_address_without_etims_api_on_404(self):
+        etims._working_base.clear()
+        self.paid_booking()
+        with patch('payments.etims.requests.post', side_effect=[FakeResponse({}, 404), kra(data=OK_SALE)]) as post:
+            etims.run_sweep()
+        urls = [c.args[0] for c in post.call_args_list]
+        self.assertEqual(urls, ['https://etims-api-sbx.kra.go.ke/etims-api/saveTrnsSalesOsdc',
+                                'https://etims-api-sbx.kra.go.ke/saveTrnsSalesOsdc'])
+        self.assertEqual(EtimsInvoice.objects.get().status, 'sent')
+        self.assertEqual(etims._working_base['sandbox'], 'https://etims-api-sbx.kra.go.ke')
+        etims._working_base.clear()
+
     def test_kra_down_does_not_raise(self):
         import requests
 
