@@ -1,7 +1,8 @@
 """In-process background scheduler for periodic cleanup tasks. This project has no Celery/cron
 of its own, so rather than requiring someone to configure an external OS-level Task Scheduler or
 cron entry, a lightweight daemon thread does it automatically for as long as the Django process
-is alive. Runs fourteen independent sweeps on the same interval:
+is alive. Runs independent sweeps on the same interval (the last one, payments.etims.run_sweep,
+reports SilverLake's newly paid sales to KRA eTIMS once that's switched on):
 payments.services.expire_stale_mpesa_payments (abandoned STK pushes),
 payments.services.remind_undeposited_cash (nudging a driver to deposit collected cash, starting
 soon after they confirm receiving it - independent of the booking's own end date),
@@ -202,6 +203,13 @@ def _sweep_loop():
             check_pending_fee_payments()  # fee prompts whose callback never came
         except Exception:
             _record_sweep_failure('Platform fee billing/reminder sweep failed')
+
+        try:
+            from .etims import run_sweep
+
+            run_sweep()  # reports newly paid SilverLake sales to KRA eTIMS, once switched on
+        except Exception:
+            _record_sweep_failure('KRA eTIMS sweep failed')
 
 
 def start():

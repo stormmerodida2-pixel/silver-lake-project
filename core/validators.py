@@ -17,3 +17,12 @@ def validate_kenyan_phone_number(value):
         raise ValidationError(
             'Enter a valid Kenyan phone number (254 followed by 7 or 1, then 8 digits - e.g. 254712345678).'
         )
+
+
+KRA_PIN_RE = re.compile(r'^[AP]\d{9}[A-Z]$')
+
+
+def validate_kra_pin(value):
+    """A KRA PIN: A (individual) or P (company), nine digits, then a letter - e.g. P051234567X."""
+    if value and not KRA_PIN_RE.match(value.upper()):
+        raise ValidationError('Enter a KRA PIN like P051234567X (11 characters).')

@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-from .validators import validate_kenyan_phone_number
+from .validators import validate_kenyan_phone_number, validate_kra_pin
 
 
 class StaffOrganization(models.Model):
@@ -104,6 +104,8 @@ class CorporateAccount(models.Model):
     name = models.CharField(max_length=150)
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=20, blank=True, validators=[validate_kenyan_phone_number])
+    # Printed on the KRA eTIMS invoice so the company can claim the trip as a business expense.
+    kra_pin = models.CharField('KRA PIN', max_length=11, blank=True, validators=[validate_kra_pin])
     # Lets a superadmin retire a company without deleting it and losing its booking/invoice
     # history - mirrors FleetPartner.is_active.
     is_active = models.BooleanField(default=True)

@@ -2,6 +2,12 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from .daraja_views import AdminMpesaSettingsView, AdminMpesaTestConnectionView, AdminMpesaTestPromptView
+from .etims_views import (
+    AdminEtimsInitializeView,
+    AdminEtimsInvoiceActionView,
+    AdminEtimsInvoiceListView,
+    AdminEtimsSettingsView,
+)
 from .invoice_views import (
     AdminInvoiceViewSet,
     public_invoice_detail,
@@ -59,6 +65,13 @@ urlpatterns = router.urls + [
         name='admin-mpesa-test-connection',
     ),
     path('admin/mpesa-settings/test-prompt/', AdminMpesaTestPromptView.as_view(), name='admin-mpesa-test-prompt'),
+    path('admin/etims/', AdminEtimsSettingsView.as_view(), name='admin-etims-settings'),
+    path('admin/etims/initialize/', AdminEtimsInitializeView.as_view(), name='admin-etims-initialize'),
+    path('admin/etims/invoices/', AdminEtimsInvoiceListView.as_view(), name='admin-etims-invoices'),
+    path(
+        'admin/etims/invoices/<int:pk>/<str:action>/', AdminEtimsInvoiceActionView.as_view(),
+        name='admin-etims-invoice-action',
+    ),
     path('invoices/<uuid:token>/', public_invoice_detail, name='public-invoice-detail'),
     path('invoices/<uuid:token>/pay/', public_invoice_pay, name='public-invoice-pay'),
     path('invoices/<uuid:token>/pdf/', public_invoice_pdf, name='public-invoice-pdf'),

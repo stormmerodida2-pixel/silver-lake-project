@@ -331,6 +331,12 @@ const routes = [
         meta: { title: 'M-Pesa (Daraja) | SilverLake Car Rentals', pageTitle: 'M-Pesa (Daraja)' },
       },
       {
+        path: 'etims',
+        name: 'admin-etims',
+        component: () => import('../views/admin/AdminEtimsSettingsView.vue'),
+        meta: { title: 'KRA eTIMS | SilverLake Car Rentals', pageTitle: 'KRA eTIMS' },
+      },
+      {
         path: 'referral-settings',
         name: 'admin-referral-settings',
         component: () => import('../views/admin/AdminReferralSettingsView.vue'),
