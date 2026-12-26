@@ -3036,6 +3036,9 @@ class PlatformFeeInvoiceTests(APITestCase):
 
         self._trip(self.car, self.TODAY - timedelta(days=5))
         invoice = generate_invoices(today=self.TODAY)[0]
+        # TODAY is a fixed date but "overdue" is checked against the real date, so set the due
+        # date relative to now: otherwise this fails once TODAY's 14-day terms have passed.
+        type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() + timedelta(days=1))
         self.assertIn(self.car, visible_vehicles())  # not due yet
         type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() - timedelta(days=1))
         self.assertNotIn(self.car, visible_vehicles())
