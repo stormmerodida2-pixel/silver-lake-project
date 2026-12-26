@@ -73,29 +73,29 @@ async function handleLogout() {
 
 <template>
   <header class="sticky top-0 z-40 border-b border-border-subtle bg-page/95 backdrop-blur">
-    <nav class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-4 sm:px-6 lg:gap-8">
+    <nav class="mx-auto flex max-w-7xl items-center gap-6 px-4 py-3.5 sm:px-6 lg:px-8">
       <RouterLink to="/" class="flex shrink-0 items-center gap-2">
-        <SilverLakeWordmark size="sm" />
+        <SilverLakeWordmark size="nav" />
       </RouterLink>
 
-      <div class="hidden items-center gap-4 md:flex lg:gap-8">
+      <div class="hidden flex-1 items-center justify-center gap-6 md:flex lg:gap-10">
         <RouterLink
           v-for="link in links"
           :key="link.to"
           :to="link.to"
-          class="whitespace-nowrap font-display text-base font-semibold tracking-wide text-foreground transition hover:text-accent"
+          class="whitespace-nowrap text-[15px] font-semibold text-foreground transition hover:text-accent"
           active-class="text-accent"
         >
           {{ link.label }}
         </RouterLink>
       </div>
 
-      <div class="ml-auto flex shrink-0 items-center gap-3">
-        <div class="hidden items-center gap-4 md:flex lg:gap-6">
+      <div class="ml-auto flex shrink-0 items-center gap-4 md:ml-0">
+        <div class="hidden items-center gap-5 md:flex lg:gap-6">
           <template v-if="auth.isAuthenticated">
             <RouterLink
               to="/account/profile"
-              class="flex items-center gap-2 whitespace-nowrap font-display text-base tracking-wide text-foreground-muted transition hover:text-accent"
+              class="flex items-center gap-2 whitespace-nowrap text-[15px] font-medium text-foreground-muted transition hover:text-accent"
             >
               <span class="h-7 w-7 shrink-0 overflow-hidden rounded-full border border-border bg-surface-2">
                 <img v-if="auth.user?.avatar" :src="auth.user.avatar" alt="" class="h-full w-full object-cover" />
@@ -109,13 +109,13 @@ async function handleLogout() {
           <template v-else>
             <RouterLink
               to="/login"
-              class="whitespace-nowrap font-display text-base font-semibold tracking-wide text-foreground transition hover:text-accent"
+              class="whitespace-nowrap text-[15px] font-semibold text-foreground transition hover:text-accent"
             >
               Log In
             </RouterLink>
             <RouterLink
               to="/register"
-              class="whitespace-nowrap rounded-md bg-accent-bg px-4 py-2 font-display text-sm font-semibold tracking-wide text-on-accent transition hover:bg-accent-bg-hover"
+              class="whitespace-nowrap rounded-lg bg-accent-bg px-5 py-2.5 text-sm font-semibold text-on-accent transition hover:bg-accent-bg-hover"
             >
               Register
             </RouterLink>
@@ -128,7 +128,7 @@ async function handleLogout() {
 
         <button
           v-if="auth.isAuthenticated"
-          class="hidden whitespace-nowrap font-display text-base font-semibold tracking-wide text-foreground transition hover:text-accent md:block"
+          class="hidden whitespace-nowrap text-[15px] font-semibold text-foreground transition hover:text-accent md:block"
           @click="handleLogout"
         >
           Log Out

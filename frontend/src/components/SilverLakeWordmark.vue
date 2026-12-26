@@ -6,12 +6,13 @@ const props = defineProps({
   size: {
     type: String,
     default: 'md',
-    validator: (value) => ['sm', 'md', 'lg'].includes(value),
+    validator: (value) => ['sm', 'nav', 'md', 'lg'].includes(value),
   },
 })
 
 const sizes = {
   sm: { mark: 32, name: 'text-base', tag: 'text-[8px] mt-1' },
+  nav: { mark: 40, name: 'text-xl', tag: 'text-[9px] mt-1' },
   md: { mark: 36, name: 'text-lg', tag: 'text-[9px] mt-1' },
   lg: { mark: 48, name: 'text-2xl', tag: 'text-[11px] mt-1.5' },
 }
