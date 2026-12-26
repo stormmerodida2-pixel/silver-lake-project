@@ -8,7 +8,7 @@ from django.utils import timezone
 from django.utils.text import slugify
 
 from core.images import optimize_image
-from core.validators import validate_kenyan_phone_number
+from core.validators import validate_kenyan_phone_number, validate_kra_pin
 
 from .validators import validate_document_content, validate_file_size
 
@@ -65,6 +65,8 @@ class FleetPartner(models.Model):
                    "separate from contact_phone so a general contact number is never mistaken "
                    "for a real money destination.",
     )
+    # Printed on SilverLake's KRA eTIMS invoice for its platform fees.
+    kra_pin = models.CharField('KRA PIN', max_length=11, blank=True, validators=[validate_kra_pin])
 
     platform_fee_percent = models.DecimalField(
         max_digits=4, decimal_places=2, default=Decimal('10'),

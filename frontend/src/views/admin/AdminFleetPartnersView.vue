@@ -29,6 +29,7 @@ const form = reactive({
   contact_email: '',
   contact_phone: '',
   payout_phone_number: '',
+  kra_pin: '',
   platform_fee_percent: '10',
 })
 
@@ -42,6 +43,7 @@ function resetForm() {
     contact_email: '',
     contact_phone: '',
     payout_phone_number: '',
+    kra_pin: '',
     platform_fee_percent: '10',
   })
 }
@@ -60,6 +62,7 @@ function openEditModal(partner) {
     contact_email: partner.contact_email,
     contact_phone: partner.contact_phone,
     payout_phone_number: partner.payout_phone_number,
+    kra_pin: partner.kra_pin || '',
     platform_fee_percent: partner.platform_fee_percent,
   })
   formError.value = ''
@@ -73,6 +76,7 @@ async function savePartner() {
     return
   }
   saving.value = true
+  form.kra_pin = form.kra_pin.trim().toUpperCase()
   try {
     if (editingId.value) {
       const { data } = await apiClient.patch(`/admin/fleet-partners/${editingId.value}/`, form)
@@ -321,6 +325,21 @@ onMounted(load)
                 <PhoneInput v-model="form.payout_phone_number" />
                 <p class="mt-1 text-xs text-foreground-subtle">
                   Where this partner's own share of a payout is sent - kept separate from their contact phone.
+                </p>
+              </div>
+
+              <div>
+                <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-foreground-muted"
+                  >KRA PIN (optional)</label
+                >
+                <input
+                  v-model="form.kra_pin"
+                  maxlength="11"
+                  placeholder="e.g. P051234567X"
+                  class="w-full rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm uppercase text-foreground placeholder-foreground-subtle focus:border-accent-border-strong focus:outline-none"
+                />
+                <p class="mt-1 text-xs text-foreground-subtle">
+                  Printed on SilverLake's KRA eTIMS invoices for their platform fees.
                 </p>
               </div>
 
