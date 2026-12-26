@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth.js'
 import { confirmDialog } from '../utils/dialogs'
 import NotificationBell from './NotificationBell.vue'
-import SilverLakeLogo from './SilverLakeLogo.vue'
+import SilverLakeWordmark from './SilverLakeWordmark.vue'
 import ThemeToggle from './ThemeToggle.vue'
 
 const isOpen = ref(false)
@@ -75,15 +75,7 @@ async function handleLogout() {
   <header class="sticky top-0 z-40 border-b border-border-subtle bg-page/95 backdrop-blur">
     <nav class="mx-auto flex max-w-6xl items-center gap-4 px-4 py-4 sm:px-6 lg:gap-8">
       <RouterLink to="/" class="flex shrink-0 items-center gap-2">
-        <SilverLakeLogo :size="32" />
-        <span class="flex flex-col items-start leading-none">
-          <span class="font-display text-sm font-bold uppercase tracking-wide text-foreground">SilverLake</span>
-          <span
-            class="mt-0.5 border-b border-accent-border-strong pb-0.5 text-[8px] font-bold uppercase tracking-[0.2em] text-foreground-muted"
-          >
-            Car Rentals
-          </span>
-        </span>
+        <SilverLakeWordmark size="sm" />
       </RouterLink>
 
       <div class="hidden items-center gap-4 md:flex lg:gap-8">
