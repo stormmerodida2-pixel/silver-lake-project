@@ -24,6 +24,7 @@ import gzip
 import hashlib
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -111,17 +112,24 @@ def _mysql_binary(*names):
     raise BackupError(f'{names[-1]} is not installed on this server (see the Dockerfile).')
 
 
+def _option_value(value):
+    """Quote a value for a MySQL/MariaDB options file. Unquoted, a `#` starts a comment and
+    surrounding spaces are dropped, so a password like `p@ss w0rd#1` would be cut short."""
+    return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
 def mysql_defaults_file(db, directory):
     """The connection details in a 0600 options file, so the password never appears in the
     process list (as a --password argument would)."""
     options = db.get('OPTIONS') or {}
-    lines = ['[client]', f'user={db.get("USER") or ""}', f'password={db.get("PASSWORD") or ""}',
-             f'host={db.get("HOST") or "localhost"}']
+    lines = ['[client]', f'user={_option_value(db.get("USER") or "")}',
+             f'password={_option_value(db.get("PASSWORD") or "")}',
+             f'host={_option_value(db.get("HOST") or "localhost")}']
     if db.get('PORT'):
         lines.append(f'port={db["PORT"]}')
     ca = (options.get('ssl') or {}).get('ca')
     if ca:
-        lines.append(f'ssl-ca={ca}')
+        lines.append(f'ssl-ca={_option_value(ca)}')
     path = Path(directory) / 'client.cnf'
     path.touch(mode=0o600)
     path.write_text('\n'.join(lines) + '\n')
@@ -137,22 +145,38 @@ def mysqldump_command(db, defaults_path):
     ]
 
 
-def _dump_mysql(db, dest):
+# mysqldump can't read a trigger/routine/view another user owns without SHOW_ROUTINE (or the
+# like): it writes this comment in its place and still exits 0, so the object is silently missing.
+_SKIPPED_RE = re.compile(rb'^-- insufficient privileges to (SHOW CREATE \w+ .*)$', re.MULTILINE)
+
+
+def _dump_mysql(db, dest, notes=None):
     with tempfile.TemporaryDirectory() as tmp:
         command = mysqldump_command(db, mysql_defaults_file(db, tmp))
         stderr_path = Path(tmp) / 'stderr.txt'
         tail = b''
+        carry = b''  # the unfinished last line of the previous chunk, so a match isn't split
+        skipped = []
         with open(stderr_path, 'wb') as stderr, gzip.open(dest, 'wb') as out:
             process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr)
             for chunk in iter(lambda: process.stdout.read(1 << 16), b''):
                 out.write(chunk)
                 tail = (tail + chunk)[-512:]
+                text = carry + chunk
+                cut = text.rfind(b'\n') + 1
+                skipped += _SKIPPED_RE.findall(text[:cut])
+                carry = text[cut:][-4096:]
+            skipped += _SKIPPED_RE.findall(carry)
             process.wait()
         error = stderr_path.read_text(errors='replace').strip()
         if process.returncode != 0:
             raise BackupError(f'mysqldump failed (exit {process.returncode}): {error[:500]}')
         if DUMP_DONE_MARKER not in tail:
             raise BackupError('mysqldump stopped before the end of the database (no "Dump completed" line).')
+    if skipped and notes is not None:
+        names = ', '.join(item.decode(errors='replace').strip() for item in skipped[:5])
+        notes.append(f'{len(skipped)} trigger/routine/view definition(s) were left out because the database '
+                     f'user cannot read them ({names}). Grant it SHOW_ROUTINE, or recreate them as that user.')
     return 'sql'
 
 
@@ -173,11 +197,12 @@ def _dump_sqlite(dest):
     return 'sqlite3'
 
 
-def dump_database(dest):
-    """Writes the default database to dest (gzipped) and returns its format: 'sql' or 'sqlite3'."""
+def dump_database(dest, notes=None):
+    """Writes the default database to dest (gzipped) and returns its format: 'sql' or 'sqlite3'.
+    Anything the dump had to leave out is appended to `notes`."""
     vendor = connection.vendor
     if vendor == 'mysql':
-        return _dump_mysql(settings.DATABASES['default'], dest)
+        return _dump_mysql(settings.DATABASES['default'], dest, notes)
     if vendor == 'sqlite':
         return _dump_sqlite(dest)
     raise BackupError(f'Backing up a {vendor} database is not supported.')
@@ -266,7 +291,8 @@ def run_backup(run=None, cfg=None, client=None):
         client = client or s3_client(cfg)
         with tempfile.TemporaryDirectory() as tmp:
             dump = Path(tmp) / 'db.gz'
-            fmt = dump_database(dump)
+            notes = []
+            fmt = dump_database(dump, notes)
             local = timezone.localtime(now)
             key = f'{cfg.prefix}db/{local:%Y/%m}/silverlake-{local:%Y%m%d-%H%M%S}.{fmt}.gz'
             run.db_sha256 = sha256_of(dump)
@@ -278,7 +304,10 @@ def run_backup(run=None, cfg=None, client=None):
         run.media_files_copied, run.media_bytes_copied = copy_media(cfg, client)
         run.old_backups_deleted = prune(cfg, client, now)
         run.status = BackupRun.Status.OK
-        run.error = ''
+        # A backup that worked but left something out is still kept; the note shows on the health card.
+        run.error = ' '.join(notes)[:2000]
+        if notes:
+            logger.warning('Backup finished with gaps: %s', run.error)
     except Exception as exc:  # noqa: BLE001 - every failure must be recorded and alerted
         logger.exception('Backup failed')
         run.status = BackupRun.Status.FAILED
@@ -361,9 +390,11 @@ def health():
     hours = int(age.total_seconds() // 3600)
     size_mb = last_ok.db_bytes / (1024 * 1024)
     detail = f'Last backup {hours}h ago ({size_mb:.1f} MB)'
+    if last_ok.error:
+        detail += f'. Incomplete: {last_ok.error[:300]}'
     if last and last.status == BackupRun.Status.FAILED and last.started_at > last_ok.started_at:
         detail += f'; the latest attempt failed: {last.error[:200]}'
-    return {'ok': age < timedelta(hours=26), 'detail': detail, 'location': cfg.location,
+    return {'ok': age < timedelta(hours=26) and not last_ok.error, 'detail': detail, 'location': cfg.location,
             'last_backup_at': last_ok.finished_at}
 
 
@@ -379,6 +410,19 @@ def env_mysql_url_details(url):
     return dj_database_url.parse(url)
 
 
+_DEFINER_RE = re.compile(rb'DEFINER=`[^`]*`@`[^`]*`\s*')
+
+
+def strip_definer(line):
+    """mysqldump writes `DEFINER=`user`@`host`` on every trigger, view and routine. Restoring
+    those as another user needs SUPER/SET_ANY_DEFINER, which neither RDS nor the app user has,
+    and the restore stops halfway. Without the clause they belong to whoever restores. Data rows
+    (INSERT lines) are passed through untouched."""
+    if line.startswith(b'INSERT INTO') or b'DEFINER=' not in line:
+        return line
+    return _DEFINER_RE.sub(b'', line)
+
+
 def restore_mysql(sql_gz_path, db):
     """Pipes a gzipped SQL dump into a MySQL database with the mysql client."""
     with tempfile.TemporaryDirectory() as tmp:
@@ -387,8 +431,8 @@ def restore_mysql(sql_gz_path, db):
         with gzip.open(sql_gz_path, 'rb') as dump:
             process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
             try:
-                for chunk in iter(lambda: dump.read(1 << 16), b''):
-                    process.stdin.write(chunk)
+                for line in dump:
+                    process.stdin.write(strip_definer(line))
                 process.stdin.close()
             except BrokenPipeError:
                 pass

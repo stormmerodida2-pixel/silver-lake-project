@@ -92,6 +92,17 @@ refuses to write into the live database unless you add `--replace-live-database`
 
 To inspect a backup without restoring it, `--to-file /tmp/backup.sql` saves it decompressed.
 
+A restore drops the `DEFINER=` clause that mysqldump writes on triggers, views and routines,
+so they're recreated under the user doing the restore. (RDS doesn't give any user the
+SUPER/SET_ANY_DEFINER privilege a restore would otherwise need, so it would stop halfway.) Data
+rows are never changed.
+
+If the health card says a backup is **Incomplete**, the database user couldn't read a trigger,
+view or routine that another user created, so mysqldump left it out. The tables are all still
+in the backup. Fix it with `GRANT SHOW_ROUTINE ON *.* TO 'APP_USER'@'%';`, run as the RDS
+master user. The app creates none of these itself, so this only happens if someone adds one
+by hand.
+
 ## Practise once a quarter
 
 A backup that has never been restored is a guess. Every three months, do steps 1–4 above into

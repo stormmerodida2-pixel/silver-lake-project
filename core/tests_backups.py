@@ -215,11 +215,33 @@ class MysqlDumpTests(TestCase):
             text = cnf.read_text()
             with self.fake_dump(tmp, 'exit 0'):
                 command = backups.mysqldump_command(DB, cnf)
-        self.assertIn('password=s3cr3t;pw', text)
-        self.assertIn('ssl-ca=/app/global-bundle.pem', text)
+        self.assertIn('password="s3cr3t;pw"', text)
+        self.assertIn('ssl-ca="/app/global-bundle.pem"', text)
         self.assertNotIn('s3cr3t', ' '.join(command))
         self.assertIn('--single-transaction', command)
         self.assertEqual(command[-1], 'silverlake')
+
+    def test_awkward_passwords_are_quoted_so_the_client_reads_them_whole(self):
+        # Checked against a real MariaDB 11.8 client: unquoted, `#` starts a comment and the
+        # login fails; quoted with \\ and \" escaped, every one of these characters works.
+        db = {**DB, 'PASSWORD': 'a"b\\c#d \'e;f=g'}
+        with tempfile.TemporaryDirectory() as tmp:
+            text = backups.mysql_defaults_file(db, tmp).read_text()
+        self.assertIn('password="a\\"b\\\\c#d \'e;f=g"', text)
+
+    def test_restore_drops_definer_clauses_but_never_touches_data(self):
+        # What mysqldump 11.8 writes for a trigger and a function, and a data row that happens to
+        # contain the same text.
+        self.assertEqual(
+            backups.strip_definer(b'/*!50017 DEFINER=`root`@`%`*/ /*!50003 TRIGGER car_ai AFTER INSERT ON `car`\n'),
+            b'/*!50017 */ /*!50003 TRIGGER car_ai AFTER INSERT ON `car`\n',
+        )
+        self.assertEqual(
+            backups.strip_definer(b'CREATE DEFINER=`admin`@`10.0.%` FUNCTION `kes`(x decimal(10,2))\n'),
+            b'CREATE FUNCTION `kes`(x decimal(10,2))\n',
+        )
+        row = b"INSERT INTO `note` VALUES (1,'DEFINER=`root`@`%` is fine here');\n"
+        self.assertEqual(backups.strip_definer(row), row)
 
     def test_streams_the_dump_into_a_gzip_file(self):
         with tempfile.TemporaryDirectory() as tmp, self.fake_dump(
@@ -227,6 +249,18 @@ class MysqlDumpTests(TestCase):
             dest = Path(tmp) / 'out.gz'
             self.assertEqual(backups._dump_mysql(DB, dest), 'sql')
             self.assertIn(b'CREATE TABLE t', gzip.decompress(dest.read_bytes()))
+
+    def test_objects_the_user_cannot_read_are_reported_not_silently_lost(self):
+        # Real MariaDB 11.8 output for a function owned by another user: a comment, and exit 0.
+        script = ('echo "CREATE TABLE t (id int);"\n'
+                  'echo "-- insufficient privileges to SHOW CREATE FUNCTION \\`kes\\`"\n'
+                  'echo "-- Dump completed on 2026-12-29"\n')
+        with tempfile.TemporaryDirectory() as tmp, self.fake_dump(tmp, script):
+            notes = []
+            self.assertEqual(backups._dump_mysql(DB, Path(tmp) / 'out.gz', notes), 'sql')
+        self.assertEqual(len(notes), 1)
+        self.assertIn('SHOW CREATE FUNCTION `kes`', notes[0])
+        self.assertIn('SHOW_ROUTINE', notes[0])
 
     def test_a_failed_or_cut_off_dump_is_an_error(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -296,3 +330,18 @@ class BackupHealthTests(TransactionTestCase):
             self.assertIn('Last backup 0h ago', card['detail'])
             BackupRun.objects.update(finished_at=timezone.now() - timedelta(hours=30))
             self.assertFalse(backups.health()['ok'])  # a missed night shows as a problem
+
+    def test_a_backup_with_gaps_is_kept_but_flagged(self):
+        def dump_with_gap(dest, notes=None):
+            dest.write_bytes(gzip.compress(b'-- dump'))
+            notes.append('1 trigger/routine/view definition(s) were left out')
+            return 'sql'
+
+        with patch('core.backups.BackupConfig.from_env', return_value=CFG), \
+                patch('core.backups.dump_database', side_effect=dump_with_gap):
+            run = backups.run_backup(cfg=CFG, client=FakeS3())
+            card = backups.health()
+        self.assertEqual(run.status, BackupRun.Status.OK)
+        self.assertTrue(run.db_key)
+        self.assertFalse(card['ok'])
+        self.assertIn('Incomplete: 1 trigger/routine/view', card['detail'])
