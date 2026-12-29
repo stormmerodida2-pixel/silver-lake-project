@@ -62,10 +62,30 @@ function clearDateFilter() {
   router.replace({ query })
 }
 
+// ── Self-drive / with a driver ───────────────────────────────────────────
+// Set from the home page search (?service=) or the toggle below; '' shows every car.
+const serviceOptions = [
+  { value: '', label: 'Any' },
+  { value: 'self_drive', label: 'Self-drive' },
+  { value: 'with_driver', label: 'With a driver' },
+]
+const service = ref(serviceOptions.some((o) => o.value === route.query.service) ? route.query.service : '')
+watch(service, (value) => {
+  const query = { ...route.query }
+  if (value) query.service = value
+  else delete query.service
+  router.replace({ query })
+})
+
 const baseVehicles = computed(() => dateFilteredVehicles.value ?? catalog.vehicles)
+const serviceFilteredVehicles = computed(() => {
+  if (service.value === 'self_drive') return baseVehicles.value.filter((v) => v.allow_self_drive)
+  if (service.value === 'with_driver') return baseVehicles.value.filter((v) => v.allow_with_driver)
+  return baseVehicles.value
+})
 const categoryFilteredVehicles = computed(() => {
-  if (activeCategory.value === 'all') return baseVehicles.value
-  return baseVehicles.value.filter((v) => v.category === activeCategory.value)
+  if (activeCategory.value === 'all') return serviceFilteredVehicles.value
+  return serviceFilteredVehicles.value.filter((v) => v.category === activeCategory.value)
 })
 
 // ── Keyword search ───────────────────────────────────────────────────────
@@ -181,7 +201,25 @@ onMounted(() => {
         Showing vehicles available {{ formatDateRange(dateFilter.start_date, dateFilter.end_date) }}.
       </p>
 
-      <div class="mt-8 flex flex-wrap justify-center gap-2">
+      <div role="group" aria-label="Trip type" class="mt-6 flex flex-wrap justify-center gap-2">
+        <button
+          v-for="option in serviceOptions"
+          :key="option.value"
+          type="button"
+          class="rounded-full border px-4 py-2 text-sm font-semibold transition"
+          :class="
+            service === option.value
+              ? 'border-accent-border bg-accent-bg/15 text-accent-strong'
+              : 'border-border text-foreground-secondary hover:bg-surface-2'
+          "
+          :aria-pressed="service === option.value"
+          @click="service = option.value"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+
+      <div class="mt-4 flex flex-wrap justify-center gap-2">
         <button
           v-for="cat in categories"
           :key="cat.value"
@@ -237,6 +275,8 @@ onMounted(() => {
           :vehicle="vehicle"
           :start-date="dateFilter.start_date"
           :end-date="dateFilter.end_date"
+          :available="isDateFilterActive"
+          :service="service"
         />
       </div>
 
@@ -245,7 +285,9 @@ onMounted(() => {
           searchQuery.trim()
             ? `No vehicles match "${searchQuery.trim()}".`
             : isDateFilterActive
-              ? 'No vehicles are available for those dates.'
+              ? service
+                ? 'No vehicles of that trip type are available for those dates.'
+                : 'No vehicles are available for those dates.'
               : 'No vehicles in this category yet.'
         }}
       </p>

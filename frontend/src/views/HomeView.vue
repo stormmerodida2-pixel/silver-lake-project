@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
 import apiClient from '../api/client'
 import { useAuthStore } from '../stores/auth'
@@ -15,6 +16,33 @@ import heroWide from '../assets/hero/lake-sunset-wide.webp'
 
 const auth = useAuthStore()
 const catalog = useCatalogStore()
+const router = useRouter()
+
+// ── Hero search ──────────────────────────────────────────────────────────────
+// Dates and trip type first, like any booking site: the fleet page then checks which cars are
+// free on those dates (FleetView reads start_date/end_date/service from the query) and the
+// chosen car's Book button carries them on into the booking form.
+const todayString = new Date().toISOString().split('T')[0]
+const tripModes = [
+  { value: 'self_drive', label: 'Self-drive' },
+  { value: 'with_driver', label: 'With a driver' },
+]
+const search = reactive({ service: 'self_drive', start_date: '', end_date: '' })
+const searchError = ref('')
+watch(
+  () => search.start_date,
+  (start) => {
+    if (start && search.end_date && search.end_date < start) search.end_date = start
+  },
+)
+function searchCars() {
+  if (!search.start_date || !search.end_date) {
+    searchError.value = 'Pick your pickup and return dates.'
+    return
+  }
+  searchError.value = ''
+  router.push({ path: '/fleet', query: { ...search } })
+}
 
 // ── Recently viewed ──────────────────────────────────────────────────────────
 // Pure localStorage (see utils/recentlyViewed.js) - works for every visitor, signed in or not,
@@ -131,6 +159,8 @@ watch(
   { immediate: true },
 )
 
+const heroPoints = ['Pay by M-Pesa prompt to your phone', 'Price shown before you book', 'Self-drive or with a driver']
+
 const trustBadges = [
   { title: 'Safety', text: 'Your safety is our promise', icon: 'shield' },
   { title: 'People', text: 'Professional, friendly chauffeurs', icon: 'people' },
@@ -186,14 +216,75 @@ const howItWorks = [
             mile.
           </p>
 
-          <div class="mt-8 flex flex-wrap gap-4">
-            <RouterLink
-              to="/book"
-              class="rounded-md bg-gold-500 px-6 py-3 font-semibold text-navy-950 shadow-lg shadow-gold-500/20 transition hover:-translate-y-0.5 hover:bg-gold-400 hover:shadow-gold-500/30"
+        </div>
+
+        <!-- Search first: dates and trip type, then the cars free on those dates. -->
+        <form
+          class="mt-8 max-w-3xl rounded-2xl border border-white/15 bg-navy-950/80 p-4 shadow-2xl shadow-black/40 backdrop-blur sm:p-5"
+          aria-label="Find a car"
+          data-testid="hero-search"
+          @submit.prevent="searchCars"
+        >
+          <div role="group" aria-label="Trip type" class="grid grid-cols-2 gap-2 sm:inline-grid">
+            <button
+              v-for="mode in tripModes"
+              :key="mode.value"
+              type="button"
+              class="min-h-11 rounded-full border px-5 text-sm font-semibold transition"
+              :class="
+                search.service === mode.value
+                  ? 'border-gold-500 bg-gold-500 text-navy-950'
+                  : 'border-white/25 text-slate-200 hover:bg-white/10'
+              "
+              :aria-pressed="search.service === mode.value"
+              @click="search.service = mode.value"
             >
-              Make Your Booking
-            </RouterLink>
+              {{ mode.label }}
+            </button>
           </div>
+          <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-slate-200">Pickup date</span>
+              <input
+                v-model="search.start_date"
+                type="date"
+                :min="todayString"
+                required
+                class="h-12 w-full rounded-lg border border-white/20 bg-navy-900 px-3 text-white [color-scheme:dark] focus:border-gold-400 focus:outline-none"
+              />
+            </label>
+            <label class="block">
+              <span class="mb-1 block text-sm font-medium text-slate-200">Return date</span>
+              <input
+                v-model="search.end_date"
+                type="date"
+                :min="search.start_date || todayString"
+                required
+                class="h-12 w-full rounded-lg border border-white/20 bg-navy-900 px-3 text-white [color-scheme:dark] focus:border-gold-400 focus:outline-none"
+              />
+            </label>
+            <button
+              type="submit"
+              class="col-span-2 flex h-12 items-center justify-center gap-2 rounded-lg bg-gold-500 px-6 font-semibold text-navy-950 shadow-lg shadow-gold-500/20 transition hover:bg-gold-400 sm:col-span-1"
+            >
+              <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" stroke-linecap="round" />
+                <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+              </svg>
+              Show available cars
+            </button>
+          </div>
+          <p v-if="searchError" class="mt-3 text-sm text-red-300" role="alert">{{ searchError }}</p>
+        </form>
+        <ul class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm font-medium text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          <li v-for="point in heroPoints" :key="point" class="flex items-center gap-2">
+            <svg class="h-4 w-4 text-gold-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12l4 4 10-10" />
+            </svg>
+            {{ point }}
+          </li>
+        </ul>
+        <div class="max-w-xl">
 
           <p v-if="averageRating" class="mt-4 flex items-center gap-1.5 text-sm text-slate-200 sm:hidden">
             <span class="font-semibold text-white">{{ averageRating }}<span class="text-gold-400">&#9733;</span></span>
@@ -235,6 +326,28 @@ const howItWorks = [
       >
         <path d="M0,32 C240,60 480,0 720,20 C960,40 1200,10 1440,30 L1440,60 L0,60 Z" />
       </svg>
+    </section>
+
+    <!-- Fleet preview -->
+    <section class="border-t border-border-subtle bg-page">
+      <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+        <p v-reveal class="text-center text-sm font-semibold uppercase tracking-widest text-accent">
+          Handpicked &amp; well maintained
+        </p>
+        <h2 v-reveal class="mt-2 text-center font-display text-3xl font-bold text-foreground">
+          Our Fleet. <span class="text-accent">Comfort for every need.</span>
+        </h2>
+
+        <div class="mt-8 grid gap-6 sm:mt-10 sm:grid-cols-2 lg:grid-cols-4">
+          <VehicleCard v-for="vehicle in catalog.vehicles.slice(0, 4)" :key="vehicle.id" v-reveal :vehicle="vehicle" />
+        </div>
+
+        <div class="mt-8 text-center">
+          <RouterLink to="/fleet" class="font-semibold text-accent hover:text-accent-strong">
+            View full fleet &rarr;
+          </RouterLink>
+        </div>
+      </div>
     </section>
 
     <!-- Favorites - signed-in customers only, and only once they've actually saved something. -->
@@ -425,28 +538,6 @@ const howItWorks = [
             </p>
             <p class="mt-1 max-w-64 text-sm text-foreground-muted">{{ step.text }}</p>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Fleet preview -->
-    <section class="border-t border-border-subtle bg-page">
-      <div class="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-        <p v-reveal class="text-center text-sm font-semibold uppercase tracking-widest text-accent">
-          Handpicked &amp; well maintained
-        </p>
-        <h2 v-reveal class="mt-2 text-center font-display text-3xl font-bold text-foreground">
-          Our Fleet. <span class="text-accent">Comfort for every need.</span>
-        </h2>
-
-        <div class="mt-8 grid gap-6 sm:mt-10 sm:grid-cols-2 lg:grid-cols-4">
-          <VehicleCard v-for="vehicle in catalog.vehicles.slice(0, 4)" :key="vehicle.id" v-reveal :vehicle="vehicle" />
-        </div>
-
-        <div class="mt-8 text-center">
-          <RouterLink to="/fleet" class="font-semibold text-accent hover:text-accent-strong">
-            View full fleet &rarr;
-          </RouterLink>
         </div>
       </div>
     </section>
