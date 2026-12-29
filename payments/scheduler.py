@@ -65,6 +65,7 @@ last_tick_at = None
 _NON_SERVING_COMMANDS = {
     'test', 'migrate', 'makemigrations', 'shell', 'shell_plus', 'collectstatic',
     'createsuperuser', 'dbshell', 'showmigrations', 'check', 'dumpdata', 'loaddata',
+    'backup_now', 'restore_backup',
 }
 
 _started = False
@@ -210,6 +211,13 @@ def _sweep_loop():
             run_sweep()  # reports newly paid SilverLake sales to KRA eTIMS, once switched on
         except Exception:
             _record_sweep_failure('KRA eTIMS sweep failed')
+
+        try:
+            from core.backups import maybe_run_scheduled_backup
+
+            maybe_run_scheduled_backup()  # nightly off-server backup; records and alerts its own failures
+        except Exception:
+            _record_sweep_failure('Backup scheduling failed')
 
 
 def start():

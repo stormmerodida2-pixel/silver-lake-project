@@ -8,8 +8,10 @@ FROM python:3.12-slim
 # base image. build-essential/pkg-config are only needed during `pip install`, but keeping them
 # in the final image is a deliberate size-vs-simplicity tradeoff (a multi-stage build would trim
 # this, at the cost of real complexity for an app this size).
+# default-mysql-client: mysqldump/mysql for the nightly off-server backups and restores (see
+# core/backups.py and BACKUPS.md).
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    default-libmysqlclient-dev build-essential pkg-config curl \
+    default-libmysqlclient-dev build-essential pkg-config curl default-mysql-client \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
