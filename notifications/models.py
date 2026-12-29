@@ -60,6 +60,8 @@ class NotificationEvent(models.TextChoices):
     # event here that isn't system-generated (see AdminFleetPartnerViewSet.notify) - everything
     # else in this file fires automatically off some other action.
     ADMIN_MESSAGE = 'admin_message', 'Message from SilverLake'
+    # The nightly database backup failed (see core.backups) - platform-wide, superadmins only.
+    BACKUP_FAILED = 'backup_failed', 'Backup Failed'
     # Driver-facing (see DriverNotificationViewSet) - BOOKING_CANCELLED above is reused for
     # these too, since a cancelled trip is relevant to both audiences at once.
     DRIVER_BOOKED = 'driver_booked', 'You Were Booked'

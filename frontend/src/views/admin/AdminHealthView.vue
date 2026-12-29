@@ -14,6 +14,7 @@ const labels = {
   email: 'Email',
   mpesa: 'M-Pesa',
   storage: 'File Storage',
+  backups: 'Backups',
   scheduler: 'Background Sweeps',
   error_tracking: 'Error Tracking',
   debug_mode: 'Debug Mode',

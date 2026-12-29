@@ -395,6 +395,15 @@ class AdminHealthView(APIView):
                 'detail': f'Last tick {int(seconds_since)}s ago',
             }
 
+        from core import backups
+
+        try:
+            checks['backups'] = backups.health()
+            if checks['backups'].get('location'):
+                checks['backups']['detail'] += f" to {checks['backups']['location']}, {backups.media_note()}."
+        except Exception as exc:  # noqa: BLE001 - one broken check mustn't hide the others
+            checks['backups'] = {'ok': False, 'detail': f'Could not check backups: {exc}'}
+
         checks['debug_mode'] = {'ok': not settings.DEBUG, 'detail': 'DEBUG is on' if settings.DEBUG else 'DEBUG is off'}
 
         return Response(checks)
