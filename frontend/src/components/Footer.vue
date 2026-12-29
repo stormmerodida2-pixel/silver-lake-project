@@ -2,6 +2,7 @@
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { buildWhatsAppLink } from '../utils/whatsapp'
 import SilverLakeWordmark from './SilverLakeWordmark.vue'
+import ThemeToggle from './ThemeToggle.vue'
 
 // SilverLake's own Paybill/account/bank, as entered in Admin > M-Pesa (Daraja) - the pay block is
 // hidden until an admin has entered them.
@@ -128,7 +129,10 @@ const towns = ['Nairobi', 'Mombasa', 'Nakuru', 'Eldoret', 'Malindi']
         class="mx-auto flex max-w-6xl flex-col items-center gap-2 px-4 py-5 text-xs sm:flex-row sm:justify-between sm:px-6"
       >
         <p class="text-foreground-subtle">&copy; {{ year }} SilverLake Car Rentals. All rights reserved.</p>
-        <p class="font-semibold uppercase tracking-widest text-accent/90">Safe journeys. Happy clients. Every time.</p>
+        <div class="flex items-center gap-3">
+          <p class="font-semibold uppercase tracking-widest text-accent/90">Safe journeys. Happy clients. Every time.</p>
+          <ThemeToggle />
+        </div>
       </div>
     </div>
   </footer>
