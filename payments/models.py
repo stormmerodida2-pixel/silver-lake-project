@@ -643,3 +643,200 @@ class PlatformFeePayment(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+
+
+class EtimsSettings(models.Model):
+    """SilverLake's KRA eTIMS connection (OSCU - KRA-hosted, one API call per invoice), entered by a
+    platform superadmin in Admin > KRA eTIMS - one row (pk=1), like MpesaSettings. SilverLake
+    reports to KRA only the sales it is itself the seller of: bookings whose money it collects
+    (Booking.pays_owner_directly is False - its own cars, and partners' cars it collects for) and
+    the platform fees it bills owners. An owner paid directly issues their own eTIMS invoice.
+    See payments.etims."""
+
+    class Environment(models.TextChoices):
+        SANDBOX = 'sandbox', 'Sandbox (testing)'
+        PRODUCTION = 'production', 'Production (real tax invoices)'
+
+    # KRA's tax types (OSCU spec 4.1) and their rates in percent.
+    TAX_TYPES = {
+        'A': ('A - Exempt', 0),
+        'B': ('B - VAT 16%', 16),
+        'C': ('C - Zero-rated (0%)', 0),
+        'D': ('D - Not VAT registered', 0),
+        'E': ('E - VAT 8%', 8),
+    }
+
+    environment = models.CharField(max_length=10, choices=Environment.choices, default=Environment.SANDBOX)
+    kra_pin = models.CharField('KRA PIN', max_length=11, blank=True, help_text='SilverLake\'s own KRA PIN, e.g. P051234567X.')
+    branch_id = models.CharField(max_length=2, default='00', help_text='KRA branch ID - 00 is the head office.')
+    device_serial = models.CharField(
+        max_length=100, blank=True, help_text='The OSCU device serial number from KRA\'s approval.',
+    )
+    tax_type = models.CharField(
+        max_length=1, default='B', choices=[(k, v[0]) for k, v in TAX_TYPES.items()],
+        help_text='Tax type on every line - B (VAT 16%) if SilverLake is VAT registered, D if not.',
+    )
+    item_class_code = models.CharField(
+        max_length=10, default='7811180800',
+        help_text="KRA item classification for the service sold (vehicle rental). Confirm it against "
+                  "KRA's classification list in the sandbox.",
+    )
+    # Filled in by Initialize device (selectInitOsdcInfo). KRA issues the communication key once
+    # per device: it signs every invoice after that and can't be fetched again, so it is kept
+    # encrypted and never shown.
+    cmc_key = EncryptedTextField(blank=True)
+    sdc_id = models.CharField('control unit ID', max_length=40, blank=True)
+    mrc_no = models.CharField('MRC number', max_length=40, blank=True)
+    initialized_at = models.DateTimeField(null=True, blank=True)
+    items_registered = models.BooleanField(default=False)
+    is_enabled = models.BooleanField(default=False, help_text='Send SilverLake\'s invoices to KRA.')
+    # Sales paid before this moment are never sent - switching eTIMS on doesn't report history.
+    live_since = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=255, blank=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = 'KRA eTIMS settings'
+        verbose_name_plural = 'KRA eTIMS settings'
+
+    def __str__(self):
+        return f'KRA eTIMS ({self.get_environment_display()})'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    @classmethod
+    def current(cls):
+        return cls.objects.filter(pk=1).first()
+
+    @property
+    def tax_rate(self):
+        return self.TAX_TYPES[self.tax_type][1]
+
+    def has_details(self):
+        return bool(self.kra_pin and self.branch_id and self.device_serial)
+
+    def is_initialized(self):
+        return bool(self.cmc_key and self.initialized_at)
+
+    def can_send(self):
+        return self.is_enabled and self.is_initialized() and self.items_registered and self.live_since is not None
+
+
+class EtimsInvoice(models.Model):
+    """One sale (or credit note) reported to KRA, and the signed receipt details KRA sent back -
+    which must be printed on the customer's receipt. Created by payments.etims.queue_due_invoices
+    and sent by send_pending; a failed send keeps its invoice number and is retried."""
+
+    class Kind(models.TextChoices):
+        BOOKING = 'booking', 'Booking'
+        PLATFORM_FEE = 'platform_fee', 'Platform fee'
+        CREDIT_NOTE = 'credit_note', 'Credit note (refund)'
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Waiting to send'
+        SENT = 'sent', 'Sent to KRA'
+        FAILED = 'failed', 'Failed - will retry'
+        NEEDS_REVIEW = 'needs_review', 'Needs checking'
+
+    environment = models.CharField(max_length=10, choices=EtimsSettings.Environment.choices)
+    kind = models.CharField(max_length=15, choices=Kind.choices)
+    invoice_no = models.PositiveIntegerField(help_text='Our sequential eTIMS invoice number (invcNo).')
+    booking = models.ForeignKey(Booking, null=True, blank=True, on_delete=models.PROTECT, related_name='etims_invoices')
+    platform_fee_invoice = models.ForeignKey(
+        PlatformFeeInvoice, null=True, blank=True, on_delete=models.PROTECT, related_name='etims_invoices',
+    )
+    refund = models.ForeignKey(Refund, null=True, blank=True, on_delete=models.PROTECT, related_name='etims_invoices')
+    original = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.PROTECT, related_name='credit_notes',
+        help_text='For a credit note: the sale it reverses.',
+    )
+    customer_name = models.CharField(max_length=60, blank=True)
+    customer_pin = models.CharField(max_length=11, blank=True)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    status = models.CharField(max_length=15, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    last_error = models.CharField(max_length=255, blank=True)
+    # What KRA returned (saveTrnsSalesOsdc), printed on the receipt.
+    receipt_no = models.CharField(max_length=20, blank=True)
+    total_receipt_no = models.CharField(max_length=20, blank=True)
+    internal_data = models.CharField(max_length=200, blank=True)
+    signature = models.CharField(max_length=200, blank=True)
+    kra_datetime = models.CharField(max_length=14, blank=True)
+    sdc_id = models.CharField(max_length=40, blank=True)
+    mrc_no = models.CharField(max_length=40, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'KRA eTIMS invoice'
+        constraints = [
+            models.UniqueConstraint(fields=['environment', 'invoice_no'], name='etims_invoice_no_unique'),
+            models.UniqueConstraint(
+                fields=['environment', 'booking'], condition=models.Q(kind='booking'), name='etims_one_sale_per_booking',
+            ),
+            models.UniqueConstraint(
+                fields=['environment', 'platform_fee_invoice'], condition=models.Q(kind='platform_fee'),
+                name='etims_one_sale_per_fee_invoice',
+            ),
+            models.UniqueConstraint(
+                fields=['environment', 'refund'], condition=models.Q(kind='credit_note'), name='etims_one_credit_per_refund',
+            ),
+        ]
+
+    def __str__(self):
+        return f'eTIMS {self.invoice_no} ({self.get_kind_display()}, {self.status})'
+
+    @property
+    def source_label(self):
+        if self.platform_fee_invoice_id:
+            return self.platform_fee_invoice.number
+        return booking_reference(self.booking_id) if self.booking_id else ''
+
+    @property
+    def control_unit_invoice_no(self):
+        """'KRACU0100000001/12' - how KRA's receipt rules print the control unit invoice number."""
+        return f'{self.sdc_id}/{self.receipt_no}' if self.receipt_no else ''
+
+    @staticmethod
+    def _grouped(value):
+        return '-'.join(value[i:i + 4] for i in range(0, len(value), 4))
+
+    @property
+    def kra_datetime_display(self):
+        """KRA's yyyyMMddHHmmss as 26/12/2026 10:15:00."""
+        v = self.kra_datetime
+        if len(v) != 14 or not v.isdigit():
+            return v
+        return f'{v[6:8]}/{v[4:6]}/{v[0:4]} {v[8:10]}:{v[10:12]}:{v[12:14]}'
+
+    @property
+    def internal_data_display(self):
+        return self._grouped(self.internal_data)
+
+    @property
+    def signature_display(self):
+        return self._grouped(self.signature)
+
+    @property
+    def verify_url(self):
+        """Where the receipt's QR code points: KRA's public check of this invoice."""
+        if not self.signature:
+            return ''
+        host = 'etims.kra.go.ke' if self.environment == 'production' else 'etims-sbx.kra.go.ke'
+        settings_row = EtimsSettings.current()
+        pin = settings_row.kra_pin if settings_row else ''
+        branch = settings_row.branch_id if settings_row else '00'
+        return f'https://{host}/common/link/etims/receipt/indexEtimsReceiptData?Data={pin}{branch}{self.signature}'

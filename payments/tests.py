@@ -3036,6 +3036,9 @@ class PlatformFeeInvoiceTests(APITestCase):
 
         self._trip(self.car, self.TODAY - timedelta(days=5))
         invoice = generate_invoices(today=self.TODAY)[0]
+        # TODAY is a fixed date but "overdue" is checked against the real date, so set the due
+        # date relative to now: otherwise this fails once TODAY's 14-day terms have passed.
+        type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() + timedelta(days=1))
         self.assertIn(self.car, visible_vehicles())  # not due yet
         type(invoice).objects.filter(pk=invoice.pk).update(due_date=timezone.localdate() - timedelta(days=1))
         self.assertNotIn(self.car, visible_vehicles())
@@ -3252,3 +3255,8 @@ class PayPageConvenienceTests(APITestCase):
                                          status=PaymentStatus.SUCCESSFUL, mpesa_receipt_number='TLK9RCPT01')
         data = self.client.get(f'/api/pay/{self.booking.customer_token}/payments/{payment.pk}/').data
         self.assertEqual((data['status'], data['receipt']), ('successful', 'TLK9RCPT01'))
+
+
+# KRA eTIMS tests live in their own file; imported here so `manage.py test payments.tests` (what
+# CI runs) picks them up.
+from .tests_etims import EtimsAdminApiTests, EtimsQueueAndSendTests  # noqa: E402,F401

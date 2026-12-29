@@ -1,7 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-from .validators import validate_kenyan_phone_number
+from .validators import validate_kenyan_phone_number, validate_kra_pin
 
 
 class StaffOrganization(models.Model):
@@ -104,6 +104,8 @@ class CorporateAccount(models.Model):
     name = models.CharField(max_length=150)
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=20, blank=True, validators=[validate_kenyan_phone_number])
+    # Printed on the KRA eTIMS invoice so the company can claim the trip as a business expense.
+    kra_pin = models.CharField('KRA PIN', max_length=11, blank=True, validators=[validate_kra_pin])
     # Lets a superadmin retire a company without deleting it and losing its booking/invoice
     # history - mirrors FleetPartner.is_active.
     is_active = models.BooleanField(default=True)
@@ -114,3 +116,39 @@ class CorporateAccount(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BackupRun(models.Model):
+    """One database backup (and copy of uploaded files) to the off-server backup bucket - see
+    core.backups. The scheduled nightly run has scheduled_for set, unique per day, so the three
+    gunicorn workers (each runs the background scheduler) can't all start the same backup:
+    whichever creates the row first runs it."""
+
+    class Kind(models.TextChoices):
+        SCHEDULED = 'scheduled', 'Nightly'
+        MANUAL = 'manual', 'Run by hand'
+
+    class Status(models.TextChoices):
+        RUNNING = 'running', 'Running'
+        OK = 'ok', 'Succeeded'
+        FAILED = 'failed', 'Failed'
+
+    kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.SCHEDULED)
+    scheduled_for = models.DateField(null=True, blank=True, unique=True)
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.RUNNING)
+    attempts = models.PositiveSmallIntegerField(default=1)
+    started_at = models.DateTimeField()
+    finished_at = models.DateTimeField(null=True, blank=True)
+    db_key = models.CharField(max_length=300, blank=True)
+    db_bytes = models.BigIntegerField(default=0)
+    db_sha256 = models.CharField(max_length=64, blank=True)
+    media_files_copied = models.PositiveIntegerField(default=0)
+    media_bytes_copied = models.BigIntegerField(default=0)
+    old_backups_deleted = models.PositiveIntegerField(default=0)
+    error = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-started_at']
+
+    def __str__(self):
+        return f'Backup {self.started_at:%Y-%m-%d %H:%M} ({self.status})'

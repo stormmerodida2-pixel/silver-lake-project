@@ -114,6 +114,10 @@
     color: #0a1730;
     text-align: center;
   }
+  .etims { margin-top: 2px; }
+  .etims-table td { padding: 0; font-size: 8pt; color: #334155; }
+  .etims-table tr td:first-child { width: 120px; color: #64748b; }
+  .etims-note { font-size: 8px; color: #64748b; }
 </style>
 </head>
 <body>
@@ -197,7 +201,30 @@
     </tr>
   </table>
 
-  <div class="footer">
+  {% if etims %}
+  <div class="section-title" style="-pdf-keep-with-next: true;">KRA eTIMS Tax Invoice</div>
+  <table width="100%" class="etims">
+    <tr>
+      <td width="72%" valign="top">
+        <table class="etims-table">
+          {% if etims.customer_pin %}<tr><td>Buyer KRA PIN</td><td>{{ etims.customer_pin }}</td></tr>{% endif %}
+          <tr><td>Control Unit ID</td><td>{{ etims.sdc_id|default:"-" }}</td></tr>
+          <tr><td>CU Invoice No.</td><td>{{ etims.control_unit_invoice_no|default:"-" }}</td></tr>
+          <tr><td>CU Date &amp; Time</td><td>{{ etims.kra_datetime_display|default:"-" }}</td></tr>
+          <tr><td>Internal Data</td><td>{{ etims.internal_data_display|default:"-" }}</td></tr>
+          <tr><td>Receipt Signature</td><td>{{ etims.signature_display|default:"-" }}</td></tr>
+          {% if etims.mrc_no %}<tr><td>MRC No.</td><td>{{ etims.mrc_no }}</td></tr>{% endif %}
+          {% if etims.tax_amount > 0 %}<tr><td>VAT Included</td><td>KES {{ etims.tax_amount|floatformat:2|intcomma }}</td></tr>{% endif %}
+        </table>
+      </td>
+      <td width="28%" valign="top" align="right">
+        {% if etims_qr %}<img src="{{ etims_qr }}" style="width: 92px; height: 92px;" /><br><span class="etims-note">Scan to check with KRA</span>{% endif %}
+      </td>
+    </tr>
+  </table>
+  {% endif %}
+
+  <div class="footer"{% if etims %} style="margin-top: 10px; padding-top: 6px;"{% endif %}>
     SilverLake Car Rentals &middot; Kisumu, Kenya<br>
     0798 184 193 &middot; info@silverlakecarentals.com<br>
     Thank you for choosing SilverLake Car Rentals.

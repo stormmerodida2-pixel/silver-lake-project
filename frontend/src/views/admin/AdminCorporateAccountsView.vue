@@ -17,12 +17,13 @@ const form = reactive({
   name: '',
   contact_email: '',
   contact_phone: '',
+  kra_pin: '',
   is_active: true,
 })
 
 function openAddModal() {
   editingId.value = null
-  Object.assign(form, { name: '', contact_email: '', contact_phone: '', is_active: true })
+  Object.assign(form, { name: '', contact_email: '', contact_phone: '', kra_pin: '', is_active: true })
   formError.value = ''
   showModal.value = true
 }
@@ -33,6 +34,7 @@ function openEditModal(account) {
     name: account.name,
     contact_email: account.contact_email,
     contact_phone: account.contact_phone,
+    kra_pin: account.kra_pin || '',
     is_active: account.is_active,
   })
   formError.value = ''
@@ -46,6 +48,7 @@ async function saveAccount() {
     name: form.name.trim(),
     contact_email: form.contact_email.trim(),
     contact_phone: form.contact_phone,
+    kra_pin: form.kra_pin.trim().toUpperCase(),
     is_active: form.is_active,
   }
   try {
@@ -212,6 +215,20 @@ onMounted(() => {
                   >Contact Phone</label
                 >
                 <PhoneInput v-model="form.contact_phone" />
+              </div>
+              <div>
+                <label class="mb-1 block text-xs font-medium uppercase tracking-wide text-foreground-muted"
+                  >KRA PIN (optional)</label
+                >
+                <input
+                  v-model="form.kra_pin"
+                  maxlength="11"
+                  placeholder="e.g. P051234567X"
+                  class="w-full rounded-lg border border-border bg-surface-2 px-4 py-2.5 text-sm uppercase text-foreground placeholder-foreground-subtle focus:border-accent-border-strong focus:outline-none"
+                />
+                <p class="mt-1 text-xs text-foreground-subtle">
+                  Printed on their KRA eTIMS invoices so they can claim the trips as a business expense.
+                </p>
               </div>
               <label class="flex items-center gap-2 text-sm text-foreground-secondary">
                 <input v-model="form.is_active" type="checkbox" class="rounded border-border bg-surface-2" />

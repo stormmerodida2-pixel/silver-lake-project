@@ -2936,3 +2936,16 @@ class RefundReferenceReuseFlagTests(APITestCase):
         self.assertEqual(response.status_code, 200)
         fresh_refund.refresh_from_db()
         self.assertEqual(fresh_refund.status, 'issued')
+
+
+# Off-server backup tests live in their own file; imported here so `manage.py test core.tests`
+# (what CI runs) picks them up.
+from .tests_backups import (  # noqa: E402,F401
+    BackupHealthTests,
+    BackupRunTests,
+    MediaCopyTests,
+    MysqlDumpTests,
+    RestoreCommandTests,
+    RetentionTests,
+    ScheduleTests,
+)

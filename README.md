@@ -150,6 +150,10 @@ registration - see below) once these env vars are set in `settings/.env`:
   API (set `AWS_S3_ENDPOINT_URL` for anything that isn't real AWS S3). Local disk is fine for dev,
   but most hosts wipe it on every deploy - this must be set before going live.
 
+- `BACKUP_S3_BUCKET` + `BACKUP_AWS_ACCESS_KEY_ID` + `BACKUP_AWS_SECRET_ACCESS_KEY` — nightly
+  off-server backups of the database (and uploads kept on the server's disk) to a separate S3
+  bucket. Setup, restoring and the quarterly restore drill: [BACKUPS.md](BACKUPS.md).
+
 Both are optional and independent - unset, the app behaves exactly as it does today. A `Procfile`
 is included (`release: python manage.py migrate`, `web: gunicorn silverlake.wsgi`) for any
 Heroku/Railway-style host that reads one.
