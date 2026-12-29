@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import apiClient from '../api/client'
 import { useAuthStore } from '../stores/auth'
 import { showToast } from '../utils/dialogs'
+import { calculateEstimatedCost, calculateTotalDays } from '../utils/pricing'
 import VehiclePhotoPlaceholder from './VehiclePhotoPlaceholder.vue'
 
 const props = defineProps({
@@ -20,6 +21,18 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  // True only once the parent has checked these dates with the API, so the card never claims a
+  // car is free on dates nobody has checked yet.
+  available: {
+    type: Boolean,
+    default: false,
+  },
+  // 'self_drive' or 'with_driver' when the customer picked one; the trip total then matches what
+  // the booking form will charge (self-drive costs a little more, see utils/pricing.js).
+  service: {
+    type: String,
+    default: '',
+  },
 })
 const emit = defineEmits(['unfavorited'])
 
@@ -31,7 +44,19 @@ const detailHref = computed(() => {
   const query = {}
   if (props.startDate) query.start_date = props.startDate
   if (props.endDate) query.end_date = props.endDate
+  if (props.service) query.service = props.service
   return { path: `/fleet/${props.vehicle.id}`, query }
+})
+
+const tripDays = computed(() => (props.startDate && props.endDate ? calculateTotalDays(props.startDate, props.endDate) : 0))
+const tripTotal = computed(() =>
+  tripDays.value ? calculateEstimatedCost(props.vehicle.price_per_day, tripDays.value, props.service) : 0,
+)
+const serviceLabels = computed(() => {
+  const labels = []
+  if (props.vehicle.allow_self_drive) labels.push('Self-drive')
+  if (props.vehicle.allow_with_driver) labels.push('With driver')
+  return labels
 })
 
 const auth = useAuthStore()
@@ -127,7 +152,7 @@ async function toggleFavorite(event) {
       <h3 class="font-display text-lg font-bold text-foreground">
         {{ vehicle.name }}
       </h3>
-      <p class="flex items-center gap-1.5 text-sm text-foreground-muted">
+      <p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm text-foreground-muted">
         <svg class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
           <circle cx="9" cy="7" r="3" stroke-linecap="round" stroke-linejoin="round" />
           <path stroke-linecap="round" stroke-linejoin="round" d="M3.5 18c0-2.8 2.5-5 5.5-5s5.5 2.2 5.5 5" />
@@ -135,14 +160,28 @@ async function toggleFavorite(event) {
           <path stroke-linecap="round" stroke-linejoin="round" d="M15.2 13.2c2 .3 3.6 1.9 3.8 4" />
         </svg>
         {{ vehicle.passenger_capacity }} Passengers
+        <template v-for="label in serviceLabels" :key="label">
+          <span aria-hidden="true">&middot;</span>
+          {{ label }}
+        </template>
       </p>
       <p v-if="vehicle.tagline" class="text-sm text-foreground-subtle">{{ vehicle.tagline }}</p>
+      <p
+        v-if="available"
+        class="self-start rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-semibold text-success"
+        data-testid="vehicle-card-available"
+      >
+        Free on your dates
+      </p>
 
       <div class="mt-auto flex items-center justify-between pt-4">
         <span class="leading-tight">
-          <span class="block text-xs uppercase tracking-wide text-foreground-subtle">From</span>
+          <span v-if="!tripTotal" class="block text-xs uppercase tracking-wide text-foreground-subtle">From</span>
           <span class="text-lg font-bold text-foreground">
             KES {{ Number(vehicle.price_per_day).toLocaleString() }}<span class="text-sm font-normal text-foreground-muted">/day</span>
+          </span>
+          <span v-if="tripTotal" class="block text-xs text-foreground-muted" data-testid="vehicle-card-trip-total">
+            KES {{ Math.round(tripTotal).toLocaleString() }} for {{ tripDays }} day{{ tripDays === 1 ? '' : 's' }}
           </span>
         </span>
         <span

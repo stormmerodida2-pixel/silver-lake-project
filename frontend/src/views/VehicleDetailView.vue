@@ -115,6 +115,11 @@ const dateQuery = computed(() =>
 )
 const selfDriveUrl = computed(() => `/book?vehicle=${vehicle.value?.id}&service=self_drive${dateQuery.value}`)
 const withDriverUrl = computed(() => `/book?vehicle=${vehicle.value?.id}&service=with_driver${dateQuery.value}`)
+// The phone's sticky Book button follows the trip type picked in the search, when this car offers it.
+const stickyBookUrl = computed(() => {
+  if (route.query.service === 'self_drive' && vehicle.value?.allow_self_drive) return selfDriveUrl.value
+  return vehicle.value?.allow_with_driver ? withDriverUrl.value : selfDriveUrl.value
+})
 
 const whatsappHref = computed(() =>
   buildWhatsAppLink(`Hello SilverLake Car Rentals, I'm interested in the ${vehicle.value?.name}.`),
@@ -372,7 +377,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onLightboxKeydown))
 
       <StickyMobileCTA
         :visible="showStickyCta"
-        :book-href="vehicle.allow_with_driver ? withDriverUrl : selfDriveUrl"
+        :book-href="stickyBookUrl"
         :whatsapp-href="whatsappHref"
       />
 

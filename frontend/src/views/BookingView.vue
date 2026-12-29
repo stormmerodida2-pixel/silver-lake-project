@@ -987,11 +987,16 @@ async function declareBankTransfer() {
 
             <p v-if="error" class="text-sm text-danger">{{ error }}</p>
 
-            <!-- Phones and tablets: the summary card sits below the form, so repeat the total here
-                 and nobody confirms without seeing what they'll pay. -->
+            <!-- Phones and tablets: the summary card sits below the form, so the total and the
+                 Confirm button stay pinned to the bottom of the screen while the form scrolls -
+                 nobody has to hunt for the button or confirm without seeing what they'll pay. -->
+            <div
+              class="sticky bottom-0 z-20 -mx-6 flex flex-col gap-3 border-t border-border-subtle bg-surface/95 px-6 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:-mx-8 sm:px-8 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
+              data-testid="booking-submit-bar"
+            >
             <div
               v-if="showSidebar && totalDays"
-              class="flex items-baseline justify-between gap-3 rounded-md border border-border-subtle bg-surface-2 px-4 py-3 lg:hidden"
+              class="flex items-baseline justify-between gap-3 lg:hidden"
               data-testid="mobile-trip-total"
             >
               <span class="text-sm text-foreground-muted">
@@ -1007,10 +1012,11 @@ async function declareBankTransfer() {
             <button
               type="submit"
               :disabled="submitting"
-              class="w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
+              class="min-h-12 w-full rounded-md bg-accent-bg px-4 py-2.5 font-semibold text-on-accent transition hover:bg-accent-bg-hover disabled:opacity-60"
             >
               {{ submitting ? 'Submitting...' : 'Confirm Booking' }}
             </button>
+            </div>
           </form>
 
           <div v-else-if="step === 'confirmed'" class="rounded-2xl border border-border-subtle bg-surface shadow-sm">
