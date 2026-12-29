@@ -45,6 +45,16 @@ function handleOutsideClick(event) {
   }
 }
 
+// Phone side menu: lock the page behind it, move focus into it, and give focus back to the
+// menu button when it closes.
+const mobileCloseButton = ref(null)
+watch(isOpen, async (open) => {
+  document.body.style.overflow = open ? 'hidden' : ''
+  await nextTick()
+  if (open) mobileCloseButton.value?.focus()
+  else if (document.activeElement === document.body) mobileMenuButton.value?.focus()
+})
+
 function handleKeydown(event) {
   if (event.key !== 'Escape') return
   if (accountOpen.value) {
@@ -79,6 +89,7 @@ onMounted(() => {
   handleScroll()
 })
 onUnmounted(() => {
+  document.body.style.overflow = ''
   document.removeEventListener('click', handleOutsideClick)
   document.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('scroll', handleScroll)
@@ -264,75 +275,116 @@ async function handleLogout() {
       </div>
     </nav>
 
-    <div
-      v-if="isOpen"
-      ref="mobileMenuPanel"
-      data-testid="mobile-nav-panel"
-      class="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border-subtle px-3 py-3 md:hidden"
-    >
-      <RouterLink
-        v-for="link in links"
-        :key="link.key"
-        :to="link.to"
-        class="flex min-h-12 items-center rounded-lg px-3 text-[17px] font-semibold hover:bg-surface-2"
-        :class="isActive(link) ? 'bg-surface-2 text-accent-strong' : 'text-foreground'"
-        :aria-current="isActive(link) ? 'page' : undefined"
-        @click="isOpen = false"
+    <!-- Phones: a side menu sliding in from the right, over a dimmed page. Teleported to <body>
+         because the header's backdrop-blur would otherwise trap position:fixed inside the bar. -->
+    <Teleport to="body">
+      <Transition
+        enter-active-class="transition-opacity duration-200"
+        enter-from-class="opacity-0"
+        leave-active-class="transition-opacity duration-150"
+        leave-to-class="opacity-0"
       >
-        {{ link.label }}
-      </RouterLink>
-
-      <div class="my-2 h-px bg-border-subtle"></div>
-
-      <template v-if="auth.isAuthenticated">
-        <RouterLink
-          v-for="item in accountLinks"
-          :key="item.to"
-          :to="item.to"
-          class="flex min-h-11 items-center rounded-lg px-3 text-[15px] hover:bg-surface-2"
-          :class="item.strong ? 'font-semibold text-accent' : 'text-foreground-secondary'"
-          @click="isOpen = false"
-        >
-          {{ item.label }}
-        </RouterLink>
-      </template>
-      <template v-else>
-        <RouterLink
-          to="/login"
-          class="flex min-h-11 items-center rounded-lg px-3 text-[15px] text-foreground-secondary hover:bg-surface-2"
-          @click="isOpen = false"
-        >
-          Log In
-        </RouterLink>
-        <RouterLink
-          to="/register"
-          class="flex min-h-11 items-center rounded-lg px-3 text-[15px] text-foreground-secondary hover:bg-surface-2"
-          @click="isOpen = false"
-        >
-          Register
-        </RouterLink>
-      </template>
-
-      <div class="flex min-h-11 items-center justify-between rounded-lg px-3 text-[15px] text-foreground-secondary">
-        Theme
-        <ThemeToggle />
-      </div>
-      <button
-        v-if="auth.isAuthenticated"
-        type="button"
-        class="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-[15px] font-medium text-danger hover:bg-surface-2"
-        @click="handleLogout"
+        <div v-if="isOpen" class="fixed inset-0 z-50 bg-black/60 md:hidden" aria-hidden="true" @click="isOpen = false"></div>
+      </Transition>
+      <Transition
+        enter-active-class="transition-transform duration-250 ease-out motion-reduce:transition-none"
+        enter-from-class="translate-x-full"
+        leave-active-class="transition-transform duration-200 ease-in motion-reduce:transition-none"
+        leave-to-class="translate-x-full"
       >
-        Log Out
-      </button>
+        <aside
+          v-if="isOpen"
+          ref="mobileMenuPanel"
+          data-testid="mobile-nav-panel"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          class="fixed inset-y-0 right-0 z-50 flex w-[85vw] max-w-sm flex-col border-l border-border-subtle bg-page shadow-2xl shadow-black/50 md:hidden"
+        >
+          <div class="flex items-center justify-between border-b border-border-subtle px-4 py-3">
+            <SilverLakeWordmark size="sm" />
+            <button
+              ref="mobileCloseButton"
+              type="button"
+              class="flex h-11 w-11 items-center justify-center rounded-xl border border-border text-foreground transition hover:bg-surface-2 hover:text-accent"
+              aria-label="Close menu"
+              @click="isOpen = false"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
 
-      <RouterLink
-        to="/book"
-        class="mt-3 flex h-12 items-center justify-center rounded-xl bg-accent-bg font-bold text-on-accent transition hover:bg-accent-bg-hover"
-        @click="isOpen = false"
-      >
-        Book Now
-      </RouterLink>
-    </div>
+          <nav aria-label="Menu" class="flex-1 overflow-y-auto px-3 py-3">
+          <RouterLink
+            v-for="link in links"
+            :key="link.key"
+            :to="link.to"
+            class="flex min-h-12 items-center rounded-lg px-3 text-[17px] font-semibold hover:bg-surface-2"
+            :class="isActive(link) ? 'bg-surface-2 text-accent-strong' : 'text-foreground'"
+            :aria-current="isActive(link) ? 'page' : undefined"
+            @click="isOpen = false"
+          >
+            {{ link.label }}
+          </RouterLink>
+
+          <div class="my-2 h-px bg-border-subtle"></div>
+
+          <template v-if="auth.isAuthenticated">
+            <RouterLink
+              v-for="item in accountLinks"
+              :key="item.to"
+              :to="item.to"
+              class="flex min-h-11 items-center rounded-lg px-3 text-[15px] hover:bg-surface-2"
+              :class="item.strong ? 'font-semibold text-accent' : 'text-foreground-secondary'"
+              @click="isOpen = false"
+            >
+              {{ item.label }}
+            </RouterLink>
+          </template>
+          <template v-else>
+            <RouterLink
+              to="/login"
+              class="flex min-h-11 items-center rounded-lg px-3 text-[15px] text-foreground-secondary hover:bg-surface-2"
+              @click="isOpen = false"
+            >
+              Log In
+            </RouterLink>
+            <RouterLink
+              to="/register"
+              class="flex min-h-11 items-center rounded-lg px-3 text-[15px] text-foreground-secondary hover:bg-surface-2"
+              @click="isOpen = false"
+            >
+              Register
+            </RouterLink>
+          </template>
+
+          <div class="flex min-h-11 items-center justify-between rounded-lg px-3 text-[15px] text-foreground-secondary">
+            Theme
+            <ThemeToggle />
+          </div>
+          <button
+            v-if="auth.isAuthenticated"
+            type="button"
+            class="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-[15px] font-medium text-danger hover:bg-surface-2"
+            @click="handleLogout"
+          >
+            Log Out
+          </button>
+          </nav>
+
+          <div class="border-t border-border-subtle px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            <RouterLink
+              to="/book"
+              class="flex h-12 items-center justify-center rounded-xl bg-accent-bg font-bold text-on-accent transition hover:bg-accent-bg-hover"
+              @click="isOpen = false"
+            >
+              Book Now
+            </RouterLink>
+          </div>
+        </aside>
+      </Transition>
+    </Teleport>
   </header>
 </template>
