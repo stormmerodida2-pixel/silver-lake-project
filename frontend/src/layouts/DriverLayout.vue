@@ -130,7 +130,7 @@ onMounted(() => {
     <aside class="hidden w-56 shrink-0 flex-col border-r border-border-subtle bg-surface md:flex">
       <RouterLink to="/" class="flex items-center gap-2 border-b border-border-subtle px-5 py-4">
         <SilverLakeLogo :size="26" />
-        <span class="font-display text-sm font-bold tracking-wide text-foreground">Driver Portal</span>
+        <span class="text-sm font-extrabold tracking-tight text-foreground">Driver Portal</span>
       </RouterLink>
 
       <nav class="flex flex-1 flex-col gap-1 p-3">
@@ -225,7 +225,7 @@ onMounted(() => {
       >
         <div class="flex items-center gap-2 md:hidden">
           <SilverLakeLogo :size="24" />
-          <span class="font-display text-sm font-bold text-foreground">Driver</span>
+          <span class="text-sm font-extrabold tracking-tight text-foreground">Driver</span>
         </div>
         <div class="hidden text-sm text-foreground-muted md:block">{{ route.meta.pageTitle || 'Driver Portal' }}</div>
         <div class="flex items-center gap-2 text-sm text-foreground-secondary sm:gap-3">

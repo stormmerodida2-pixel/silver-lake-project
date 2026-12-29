@@ -10,7 +10,8 @@ test.describe('Customer login', () => {
 
     // Logout goes through a SweetAlert2 confirm dialog, not the native confirm() - see
     // frontend/src/utils/dialogs.js's confirmDialog().
-    await page.locator('header').getByRole('button', { name: 'Log Out' }).click()
+    await page.getByTestId('account-menu-button').click()
+    await page.locator('header').getByRole('menuitem', { name: 'Log Out' }).click()
     await page.getByRole('button', { name: 'Yes' }).click()
     await expect(page.locator('header').getByRole('link', { name: 'Log In', exact: true })).toBeVisible()
   })

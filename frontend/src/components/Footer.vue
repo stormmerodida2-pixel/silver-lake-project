@@ -1,7 +1,8 @@
 <script setup>
 import { usePaymentConfig } from '../utils/paymentConfig'
 import { buildWhatsAppLink } from '../utils/whatsapp'
-import SilverLakeLogo from './SilverLakeLogo.vue'
+import SilverLakeWordmark from './SilverLakeWordmark.vue'
+import ThemeToggle from './ThemeToggle.vue'
 
 // SilverLake's own Paybill/account/bank, as entered in Admin > M-Pesa (Daraja) - the pay block is
 // hidden until an admin has entered them.
@@ -35,11 +36,7 @@ const towns = ['Nairobi', 'Mombasa', 'Nakuru', 'Eldoret', 'Malindi']
     >
       <div class="col-span-2 md:col-span-3 lg:col-span-1">
         <RouterLink to="/" class="inline-flex items-center gap-2">
-          <SilverLakeLogo :size="34" />
-          <span class="flex flex-col leading-none">
-            <span class="font-display text-base font-bold uppercase tracking-wide text-foreground">SilverLake</span>
-            <span class="mt-1 text-[9px] font-bold uppercase tracking-[0.2em] text-foreground-muted">Car Rentals</span>
-          </span>
+          <SilverLakeWordmark size="md" />
         </RouterLink>
         <p class="mt-4 max-w-xs text-sm text-foreground-muted">
           Comfortable, well-kept cars with or without a driver, from Kisumu to anywhere in Kenya.
@@ -132,7 +129,10 @@ const towns = ['Nairobi', 'Mombasa', 'Nakuru', 'Eldoret', 'Malindi']
         class="mx-auto flex max-w-6xl flex-col items-center gap-2 px-4 py-5 text-xs sm:flex-row sm:justify-between sm:px-6"
       >
         <p class="text-foreground-subtle">&copy; {{ year }} SilverLake Car Rentals. All rights reserved.</p>
-        <p class="font-semibold uppercase tracking-widest text-accent/90">Safe journeys. Happy clients. Every time.</p>
+        <div class="flex items-center gap-3">
+          <p class="font-semibold uppercase tracking-widest text-accent/90">Safe journeys. Happy clients. Every time.</p>
+          <ThemeToggle />
+        </div>
       </div>
     </div>
   </footer>

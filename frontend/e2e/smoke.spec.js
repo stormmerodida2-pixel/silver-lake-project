@@ -6,7 +6,7 @@ test.describe('Public site smoke test', () => {
   test('home page loads and the nav links to Fleet', async ({ page }) => {
     await page.goto('/')
     await expect(page).toHaveTitle(/SilverLake/)
-    await page.locator('header').getByRole('link', { name: 'Fleet', exact: true }).click()
+    await page.locator('header').getByRole('link', { name: 'Cars', exact: true }).click()
     await expect(page).toHaveURL(/\/fleet/)
   })
 
@@ -30,7 +30,7 @@ test.describe('Public site smoke test', () => {
     await menuButton.click()
     await expect(menuButton).toHaveAttribute('aria-expanded', 'true')
     await expect(panel).toBeVisible()
-    await expect(panel.getByRole('link', { name: 'Fleet', exact: true })).toBeVisible()
+    await expect(panel.getByRole('link', { name: 'Cars', exact: true })).toBeVisible()
 
     await menuButton.click()
     await expect(menuButton).toHaveAttribute('aria-expanded', 'false')

@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 
-import SilverLakeLogo from '../components/SilverLakeLogo.vue'
+import SilverLakeWordmark from '../components/SilverLakeWordmark.vue'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -28,15 +28,7 @@ async function submit() {
   <div class="bg-page">
     <div class="mx-auto max-w-md px-4 py-16 sm:px-6">
       <RouterLink to="/" class="flex items-center justify-center gap-2">
-        <SilverLakeLogo :size="48" />
-        <span class="flex flex-col items-start leading-none">
-          <span class="font-display text-xl font-bold uppercase tracking-wide text-foreground">SilverLake</span>
-          <span
-            class="mt-1 border-b-2 border-accent-border-strong pb-0.5 text-[11px] font-bold uppercase tracking-[0.2em] text-foreground-muted"
-          >
-            Car Rentals
-          </span>
-        </span>
+        <SilverLakeWordmark size="lg" />
       </RouterLink>
       <h1 class="mt-4 text-center font-display text-3xl font-bold text-foreground">Forgot Password</h1>
 

@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 
-import SilverLakeLogo from '../components/SilverLakeLogo.vue'
+import SilverLakeWordmark from '../components/SilverLakeWordmark.vue'
 import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
@@ -27,15 +27,7 @@ onMounted(async () => {
   <div class="bg-page">
     <div class="mx-auto max-w-md px-4 py-16 text-center sm:px-6">
       <RouterLink to="/" class="flex items-center justify-center gap-2">
-        <SilverLakeLogo :size="48" />
-        <span class="flex flex-col items-start leading-none">
-          <span class="font-display text-xl font-bold uppercase tracking-wide text-foreground">SilverLake</span>
-          <span
-            class="mt-1 border-b-2 border-accent-border-strong pb-0.5 text-[11px] font-bold uppercase tracking-[0.2em] text-foreground-muted"
-          >
-            Car Rentals
-          </span>
-        </span>
+        <SilverLakeWordmark size="lg" />
       </RouterLink>
       <div class="mt-4 rounded-xl border border-border-subtle bg-surface p-6">
         <h1 class="font-display text-2xl font-bold text-foreground">

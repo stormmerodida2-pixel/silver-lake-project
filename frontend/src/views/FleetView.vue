@@ -70,6 +70,14 @@ const serviceOptions = [
   { value: 'with_driver', label: 'With a driver' },
 ]
 const service = ref(serviceOptions.some((o) => o.value === route.query.service) ? route.query.service : '')
+// The nav bar's Cars / With a driver links change ?service= while this page is already open.
+watch(
+  () => route.query.service,
+  (value) => {
+    const next = serviceOptions.some((o) => o.value === value) ? value : ''
+    if (next !== service.value) service.value = next
+  },
+)
 watch(service, (value) => {
   const query = { ...route.query }
   if (value) query.service = value
