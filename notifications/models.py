@@ -73,6 +73,7 @@ class NotificationEvent(models.TextChoices):
     VEHICLE_SUBMISSION_REJECTED = 'vehicle_submission_rejected', 'Vehicle Submission Rejected'
     # Client-facing (see ClientNotificationViewSet) - BOOKING_CANCELLED above is reused here too.
     BOOKING_CONFIRMED = 'booking_confirmed', 'Booking Confirmed'
+    BOOKING_UNPAID = 'booking_unpaid', 'Booking Not Yet Paid'
     DRIVER_ASSIGNED = 'driver_assigned', 'Driver Assigned'
     DRIVER_ARRIVING = 'driver_arriving', 'Driver Arriving'
     BOOKING_DATES_CHANGED = 'booking_dates_changed', 'Booking Dates Updated'

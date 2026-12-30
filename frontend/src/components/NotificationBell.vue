@@ -92,6 +92,7 @@ const EVENT_LABELS = {
   vehicle_submission_rejected: 'Vehicle Rejected',
   // Client account
   booking_confirmed: 'Booking Confirmed',
+  booking_unpaid: 'Booking Not Yet Paid',
   driver_assigned: 'Driver Assigned',
   driver_arriving: 'Driver Arriving',
   booking_dates_changed: 'Booking Dates Updated',
@@ -135,6 +136,7 @@ const MANAGEABLE_EVENTS_BY_BASE_PATH = {
   ],
   '/notifications': [
     'booking_confirmed',
+    'booking_unpaid',
     'driver_assigned',
     'driver_arriving',
     'booking_dates_changed',
