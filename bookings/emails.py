@@ -462,3 +462,70 @@ def send_pickup_reminder_email(booking):
     except Exception:
         pass
 
+
+
+def _unpaid_followup_details(booking):
+    from django.conf import settings
+
+    from .services import STALE_PENDING_BOOKING_THRESHOLD
+
+    release_at = timezone.localtime(booking.created_at + STALE_PENDING_BOOKING_THRESHOLD)
+    return {
+        'pay_url': f'{settings.FRONTEND_URL}/pay/{booking.customer_token}',
+        'deposit': f'{booking.deposit_amount - booking.amount_paid:,.0f}',
+        'dates': f'{booking.start_date:%d %b}' if booking.start_date == booking.end_date
+        else f'{booking.start_date:%d %b} - {booking.end_date:%d %b}',
+        'release_at': f'{release_at:%H:%M}',
+        'release_day': 'today' if release_at.date() == timezone.localdate() else f'{release_at:%a %d %b}',
+    }
+
+
+def send_unpaid_booking_sms(booking, final=False):
+    """Follow-up for a booking whose deposit hasn't been paid (see
+    bookings.services.send_unpaid_booking_followups), with the no-login payment link. Swallowed
+    on failure like every other SMS here."""
+    try:
+        d = _unpaid_followup_details(booking)
+        first_name = booking.customer_name.split()[0]
+        if final:
+            text = (
+                f'Hi {first_name}, last reminder: your SilverLake booking {booking.reference} '
+                f'({booking.vehicle.name}, {d["dates"]}) is released at {d["release_at"]} {d["release_day"]} '
+                f'unless the KES {d["deposit"]} deposit is paid. Pay here: {d["pay_url"]}'
+            )
+        else:
+            text = (
+                f'Hi {first_name}, your SilverLake booking {booking.reference} ({booking.vehicle.name}, '
+                f'{d["dates"]}) is not confirmed yet. Pay the KES {d["deposit"]} deposit to secure it: '
+                f'{d["pay_url"]}'
+            )
+        send_sms(booking.customer_phone, text)
+    except Exception:
+        pass
+
+
+def send_unpaid_booking_email(booking, final=False):
+    """Email companion to send_unpaid_booking_sms(); also goes to the account holder when the
+    trip was booked for someone else, like the other booking emails. Swallowed on failure."""
+    try:
+        d = _unpaid_followup_details(booking)
+        subject = (
+            f'Last reminder: booking {booking.reference} is released at {d["release_at"]} {d["release_day"]}'
+            if final else f'Your SilverLake booking {booking.reference} is not confirmed yet'
+        )
+        context = {
+            **d, 'final': final, 'reference': booking.reference, 'vehicle_name': booking.vehicle.name,
+            'pickup_location': booking.pickup_location, 'total_amount': f'{booking.total_amount:,.0f}',
+        }
+        recipients = []
+        if booking.customer_email:
+            recipients.append((booking.customer_email, booking.customer_name.split()[0]))
+        if booking.user.email and booking.user.email != booking.customer_email:
+            recipients.append((booking.user.email, booking.user.first_name.split()[0] if booking.user.first_name else 'there'))
+        for email, first_name in recipients:
+            send_branded_email(
+                subject=subject, template_name='emails/unpaid_booking_followup.html',
+                context={**context, 'first_name': first_name}, recipient_list=[email],
+            )
+    except Exception:
+        pass

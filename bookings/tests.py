@@ -3818,6 +3818,112 @@ class ExpireStalePendingBookingsTests(APITestCase):
         self.assertEqual(count, 0)
         self.assertEqual(booking.status, BookingStatus.CONFIRMED)
 
+class UnpaidBookingFollowupTests(APITestCase):
+    """A customer who booked but hasn't paid the deposit hears from us twice before the car is
+    released: a nudge 2 hours in and a last call 4 hours before the 24-hour auto-cancel. See
+    bookings.services.send_unpaid_booking_followups."""
+
+    def setUp(self):
+        self.vehicle = make_vehicle(price_per_day=Decimal('1000'))
+        self.customer = User.objects.create_user(
+            username='unpaid-followup@example.com', email='unpaid-followup@example.com', password='pass12345!',
+        )
+        self.sms = patch('bookings.emails.send_sms').start()
+        self.addCleanup(patch.stopall)
+
+    def _booking(self, hours_old, **kwargs):
+        kwargs.setdefault('status', BookingStatus.PENDING)
+        kwargs.setdefault('customer_email', 'unpaid-followup@example.com')
+        booking = make_booking(self.customer, self.vehicle, start_date=TOMORROW, end_date=NEXT_WEEK, **kwargs)
+        Booking.objects.filter(pk=booking.pk).update(created_at=timezone.now() - timedelta(hours=hours_old))
+        booking.refresh_from_db()
+        return booking
+
+    def _run(self, now=None):
+        from bookings.services import send_unpaid_booking_followups
+
+        return send_unpaid_booking_followups(now=now)
+
+    def test_nothing_is_sent_in_the_first_two_hours(self):
+        booking = self._booking(hours_old=1)
+        self.assertEqual(self._run(), 0)
+        booking.refresh_from_db()
+        self.assertIsNone(booking.payment_followup_sent_at)
+        self.sms.assert_not_called()
+
+    def test_first_reminder_goes_by_sms_email_and_bell_with_the_pay_link(self):
+        from notifications.models import Notification, NotificationEvent
+
+        booking = self._booking(hours_old=3)
+        mail.outbox = []
+        self.assertEqual(self._run(), 1)
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.payment_followup_sent_at)
+        self.assertIsNone(booking.payment_final_notice_sent_at)
+
+        phone, text = self.sms.call_args[0]
+        self.assertEqual(phone, booking.customer_phone)
+        self.assertIn(f'/pay/{booking.customer_token}', text)
+        self.assertIn(f'KES {booking.deposit_amount:,.0f}', text)
+        self.assertIn('not confirmed yet', text)
+
+        emails = [m for m in mail.outbox if 'not confirmed yet' in m.subject]
+        self.assertEqual(len(emails), 1)
+        self.assertIn(f'/pay/{booking.customer_token}', emails[0].alternatives[0][0])
+
+        note = Notification.objects.get(event=NotificationEvent.BOOKING_UNPAID)
+        self.assertEqual(note.user, self.customer)
+        self.assertEqual(note.link_path, f'/pay/{booking.customer_token}')
+
+    def test_each_reminder_is_sent_once_however_often_the_sweep_runs(self):
+        self._booking(hours_old=3)
+        self._run()
+        self._run()
+        self.assertEqual(self.sms.call_count, 1)
+
+    def test_last_call_comes_four_hours_before_release_and_says_when(self):
+        booking = self._booking(hours_old=3)
+        self._run()
+        self.sms.reset_mock()
+        later = timezone.now() + timedelta(hours=18)  # booking is now 21 hours old
+        self.assertEqual(self._run(now=later), 1)
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.payment_final_notice_sent_at)
+        text = self.sms.call_args[0][1]
+        release = timezone.localtime(booking.created_at + timedelta(hours=24))
+        self.assertIn('last reminder', text)
+        self.assertIn(f'{release:%H:%M}', text)
+
+    def test_a_booking_first_seen_late_only_gets_the_last_call(self):
+        booking = self._booking(hours_old=21)
+        self.assertEqual(self._run(), 1)
+        self.assertEqual(self.sms.call_count, 1)
+        self.assertIn('last reminder', self.sms.call_args[0][1])
+        booking.refresh_from_db()
+        self.assertIsNotNone(booking.payment_followup_sent_at)  # so the first one never follows it
+
+    def test_paid_in_progress_confirmed_and_invoiced_bookings_are_left_alone(self):
+        paid = self._booking(hours_old=3)
+        Payment.objects.create(booking=paid, amount=paid.deposit_amount, status=PaymentStatus.SUCCESSFUL)
+        waiting = self._booking(hours_old=3)
+        Payment.objects.create(booking=waiting, amount=waiting.deposit_amount, status=PaymentStatus.PENDING)
+        self._booking(hours_old=3, status=BookingStatus.CONFIRMED)
+        self.assertEqual(self._run(), 0)
+        self.sms.assert_not_called()
+
+    def test_a_failed_payment_attempt_still_gets_reminded(self):
+        booking = self._booking(hours_old=3)
+        Payment.objects.create(booking=booking, amount=booking.deposit_amount, status=PaymentStatus.FAILED)
+        self.assertEqual(self._run(), 1)
+
+    def test_a_broken_sms_gateway_does_not_stop_the_email(self):
+        self.sms.side_effect = Exception('gateway down')
+        self._booking(hours_old=3)
+        mail.outbox = []
+        self.assertEqual(self._run(), 1)
+        self.assertTrue(any('not confirmed yet' in m.subject for m in mail.outbox))
+
+
 class SelfDriveSurchargeTests(TestCase):
     """Self-drive costs 3% more than the vehicle's own with-driver rate - the customer is
     driving SilverLake's own vehicle themselves, which carries more risk/liability than a

@@ -1,0 +1,26 @@
+{% extends "emails/base_email.html" %}
+{% block content %}
+<p style="margin:0 0 16px;">Hi {{ first_name|default:"there" }},</p>
+{% if final %}
+<p style="margin:0 0 16px;">
+  This is your last reminder: booking <strong>{{ reference }}</strong> is still not paid. We're holding the car
+  until <strong>{{ release_at }} {{ release_day }}</strong>. After that it's released for other customers and the
+  booking is cancelled.
+</p>
+{% else %}
+<p style="margin:0 0 16px;">
+  Thanks for booking with SilverLake. Your booking <strong>{{ reference }}</strong> isn't confirmed yet: pay the
+  deposit and the car is yours for these dates.
+</p>
+{% endif %}
+<p style="margin:0 0 16px; padding:12px 16px; background:#f1f5f9; border-radius:8px; color:#334155;">
+  <strong>{{ vehicle_name }}</strong> &middot; {{ dates }}<br>
+  Pickup: {{ pickup_location }}<br>
+  Deposit to pay now: <strong>KES {{ deposit }}</strong> (trip total KES {{ total_amount }})
+</p>
+{% include "emails/_button.html" with url=pay_url label="Pay the deposit" %}
+<p style="margin:16px 0 0; font-size:13px; color:#64748b;">
+  The link opens your booking's payment page: pay with an M-Pesa prompt to your phone, no login needed. Already paid,
+  or changed your plans? You can ignore this email.
+</p>
+{% endblock %}

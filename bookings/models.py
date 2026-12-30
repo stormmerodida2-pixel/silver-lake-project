@@ -257,6 +257,12 @@ class Booking(models.Model):
     # left a review by then (see the `review__isnull` check there).
     review_reminder_sent_at = models.DateTimeField(null=True, blank=True)
 
+    # Set once each by bookings.services.send_unpaid_booking_followups: the "your booking isn't
+    # paid yet" nudge a couple of hours in, and the last call a few hours before
+    # expire_stale_pending_bookings releases the car. Each fires at most once.
+    payment_followup_sent_at = models.DateTimeField(null=True, blank=True)
+    payment_final_notice_sent_at = models.DateTimeField(null=True, blank=True)
+
     # Set (and re-set) by the automated aging-corporate-invoice reminder sweep - see
     # bookings.services.remind_aging_corporate_invoices. Unlike the mostly one-time reminder
     # fields above, this one re-fires on a cooldown rather than just once, since an invoice

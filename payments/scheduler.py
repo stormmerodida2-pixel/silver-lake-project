@@ -106,6 +106,7 @@ def _sweep_loop():
         remind_aging_corporate_invoices,
         send_pickup_reminders,
         send_review_reminders,
+        send_unpaid_booking_followups,
     )
     from drivers.services import warn_expiring_driver_licenses
     from fleet.services import warn_due_vehicle_service, warn_expiring_vehicle_documents
@@ -160,6 +161,11 @@ def _sweep_loop():
                 logger.info('Auto-cancelled %d stale unpaid pending booking(s).', count)
         except Exception:
             _record_sweep_failure('Stale pending booking expiry sweep failed')
+
+        try:
+            send_unpaid_booking_followups()
+        except Exception:
+            _record_sweep_failure('Unpaid booking follow-up sweep failed')
 
         try:
             send_pickup_reminders()

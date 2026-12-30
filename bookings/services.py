@@ -22,6 +22,12 @@ from .models import (
 # double-booking guard in BookingViewSet.create) for more than a day.
 STALE_PENDING_BOOKING_THRESHOLD = timedelta(hours=24)
 
+# Follow-ups for a booking nobody has paid for yet (see send_unpaid_booking_followups): a first
+# nudge once the customer has had time to pay on their own, and a last call while there's still
+# time before the threshold above releases the car.
+UNPAID_FOLLOWUP_AFTER = timedelta(hours=2)
+UNPAID_FINAL_NOTICE_BEFORE = timedelta(hours=4)
+
 
 def escalate_unacknowledged_bookings():
     """Alerts staff, once per booking, when an online booking's assigned driver hasn't
@@ -89,6 +95,69 @@ def expire_stale_pending_bookings():
         except ValidationError:
             pass
     return count
+
+
+def _unpaid_pending_bookings():
+    """The bookings expire_stale_pending_bookings will cancel if nothing changes: PENDING, not
+    billed by invoice, and with no payment that succeeded or is still in progress (an M-Pesa
+    prompt just sent, a cash handoff awaiting confirmation). A failed attempt doesn't count."""
+    from payments.models import PaymentStatus
+
+    return Booking.objects.filter(status=BookingStatus.PENDING, corporate_account__isnull=True).exclude(
+        payments__status__in=(PaymentStatus.SUCCESSFUL, PaymentStatus.PENDING),
+    )
+
+
+def send_unpaid_booking_followups(now=None):
+    """Reminds a customer who booked but hasn't paid the deposit, before the car is released:
+    once UNPAID_FOLLOWUP_AFTER the booking, and a last call UNPAID_FINAL_NOTICE_BEFORE it's
+    auto-cancelled (STALE_PENDING_BOOKING_THRESHOLD). SMS, email and the account's bell, each
+    with the no-login payment link. A booking first seen inside the last-call window only gets
+    the last call. Each message is claimed with a conditional update first, so the scheduler
+    running in several gunicorn workers never sends one twice."""
+    now = now or timezone.now()
+    final_from = now - (STALE_PENDING_BOOKING_THRESHOLD - UNPAID_FINAL_NOTICE_BEFORE)
+    sent = 0
+
+    for booking in _unpaid_pending_bookings().filter(
+        created_at__lte=final_from, payment_final_notice_sent_at__isnull=True,
+    ).select_related('vehicle', 'user'):
+        claimed = Booking.objects.filter(pk=booking.pk, payment_final_notice_sent_at__isnull=True).update(
+            payment_final_notice_sent_at=now, payment_followup_sent_at=booking.payment_followup_sent_at or now,
+        )
+        if claimed:
+            _send_unpaid_followup(booking, final=True)
+            sent += 1
+
+    for booking in _unpaid_pending_bookings().filter(
+        created_at__lte=now - UNPAID_FOLLOWUP_AFTER, created_at__gt=final_from,
+        payment_followup_sent_at__isnull=True,
+    ).select_related('vehicle', 'user'):
+        if Booking.objects.filter(pk=booking.pk, payment_followup_sent_at__isnull=True).update(
+            payment_followup_sent_at=now,
+        ):
+            _send_unpaid_followup(booking, final=False)
+            sent += 1
+    return sent
+
+
+def _send_unpaid_followup(booking, final):
+    from notifications.models import NotificationEvent
+    from notifications.services import notify
+
+    from .emails import send_unpaid_booking_email, send_unpaid_booking_sms
+
+    send_unpaid_booking_sms(booking, final=final)
+    send_unpaid_booking_email(booking, final=final)
+    try:
+        when = timezone.localtime(booking.created_at + STALE_PENDING_BOOKING_THRESHOLD)
+        message = (
+            f'Last reminder: pay the deposit for {booking.reference} by {when:%H:%M} or the {booking.vehicle.name} is released'
+            if final else f'Your booking {booking.reference} for the {booking.vehicle.name} is not paid yet'
+        )
+        notify(NotificationEvent.BOOKING_UNPAID, message, user=booking.user, link_path=f'/pay/{booking.customer_token}')
+    except Exception:
+        pass
 
 
 def send_pickup_reminders():
